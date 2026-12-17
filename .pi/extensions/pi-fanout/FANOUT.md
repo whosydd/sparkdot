@@ -1,5 +1,7 @@
 # Fanout：开发一个或多个 ticket
 
+> 说明：`/fanout` 命令现在由扩展直接执行第 0–2 步（参数校验、issue/blocker 检查、worktree、npm ci、复制 `.pi/git`、渲染 prompt、创建 Rex tab + 控制 pane、写 `meta.env`），**不再把本文档注入主会话上下文**，只显示一条精简的启动摘要。本文档保留为流程参考；收到 `[fanout]` / `[pr]` 通知时由扩展自动追加的精简处理说明见 `HANDOFF.md`。
+
 输入：`/fanout <issue 编号...> [-r N]`。支持单个 ticket（如 `28`）或多个 ticket（如 `28 29`）；带轮数（如 `28 29 -r 5`）。全程用中文汇报，技术名词保留原文。`-r` 可选，表示最多评审轮数，默认 3；`N <= 3` 时忽略并仍用默认 3，只有 `N > 3` 才采用；`N > 20` 时提醒轮数过多并等待用户确认。参数为空时先询问 ticket 编号。
 
 本次调用参数：`{{ARGUMENTS}}`
@@ -161,7 +163,7 @@ done
 - 使用 matt `code-review` skill：`.pi/git/github.com/whosydd/pi-mattpocock-skills/skills/engineering/code-review/SKILL.md`；固定点为 `main`（`git diff main...HEAD`、`git log main..HEAD --oneline`）。不修改该 skill：pi 引擎下，skill 第 4 步的两个并行子 agent 就是两个独立交互式 pi 评审 pane（各跑单轴模板 `review-standards.md` / `review-spec.md`）。
 - Spec 取自 `gh issue view <n>` 全文；Standards 取自 `AGENTS.md`、`GLOSSARY.md`、`DESIGN.md`、`docs/agents/*`、skill 里的 smell baseline，以及 `.pi/git/github.com/multica-ai/andrej-karpathy-skills/skills/karpathy-guidelines/SKILL.md`。
 - 输出 `## Standards` 与 `## Spec` 两节，引用文件与 hunk，结尾一行给两轴发现数量和最严重问题；`FINDINGS:` 统计当前仍未解决问题总数。
-- 使用独立端口 `review_port` 与未跟踪的 `playwright.review.config.ts`。
+- 评审默认不重复跑全量测试（实现/修复会话已跑 `npx tsc --noEmit` 与全量 Playwright，CI 的 `verify` 还会再跑）；仅在需要实证具体行为时最多跑单个相关测试文件，用独立端口 `review_port` 与未跟踪的 `playwright.review.config.ts`。
 - 只读：禁止改源码、`git commit`、`git push`、开或合并 PR；只在当前 worktree 操作，`main` 只是 diff 基线，禁止 `cd` 主仓库，需要基线用 `git show main:<path>`。
 
 脚本注意事项（已处理，修改时保持）：

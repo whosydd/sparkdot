@@ -11,15 +11,24 @@ import {
   type FanoutTaskInput,
   type FanoutTaskResult,
 } from "./fanout-runner.ts";
-import { renderFanoutInstructions } from "./render.ts";
+import { launchFanout } from "./launcher.ts";
 
 const SRC_DIR = path.dirname(fileURLToPath(import.meta.url));
 const EXT_DIR = path.dirname(SRC_DIR);
-const WORKFLOW_FILE = path.join(EXT_DIR, "FANOUT.md");
+const HANDOFF_FILE = path.join(EXT_DIR, "HANDOFF.md");
+const HANDOFF_MARKER = "<!-- fanout-handoff -->";
 
 function tell(ctx: ExtensionContext, text: string, level: "info" | "warning" | "error" = "info"): void {
   if (ctx.hasUI) ctx.ui.notify(text, level);
   else process.stderr.write(`[pi-fanout] ${text}\n`);
+}
+
+function loadHandoff(): string | undefined {
+  try {
+    return fs.readFileSync(HANDOFF_FILE, "utf8").replaceAll("{{FANOUT_DIR}}", EXT_DIR);
+  } catch {
+    return undefined;
+  }
 }
 
 function validateTasks(raw: unknown): FanoutTaskInput[] {
@@ -58,37 +67,45 @@ function formatResult(result: FanoutTaskResult): string {
 
 export default function fanoutExtension(pi: ExtensionAPI): void {
   pi.registerCommand("fanout", {
-    description: "扇出 GitHub issue：worktree + pi 实现 + 两轴评审循环 + PR/closeout",
+    description: "扇出 GitHub issue：worktree + pi 实现 + 右侧两个独立评审 pane + 两轴评审循环 + PR/closeout",
     handler: async (args, ctx) => {
-      let template: string;
-      try {
-        template = fs.readFileSync(WORKFLOW_FILE, "utf8");
-      } catch (error) {
-        tell(ctx, `无法读取 ${WORKFLOW_FILE}：${error instanceof Error ? error.message : String(error)}`, "error");
-        return;
-      }
       const { config, warning } = loadFanoutConfig(ctx.cwd);
       if (warning) tell(ctx, warning, "warning");
-      const instructions = renderFanoutInstructions({
-        template,
-        fanoutDir: EXT_DIR,
-        reviewEngine: config.review.engine,
-        standardsModel: config.review.models.standards,
-        specModel: config.review.models.spec,
-        standardsThinking: config.review.thinking.standards,
-        specThinking: config.review.thinking.spec,
-        argumentsText: args,
+      const progress = (message: string) => {
+        if (ctx.hasUI) ctx.ui.notify(message, "info");
+      };
+      progress("fanout 正在准备 worktree / npm ci…");
+      const result = await launchFanout({
         cwd: ctx.cwd,
+        args,
+        config,
+        extDir: EXT_DIR,
+        onProgress: progress,
       });
-      pi.sendUserMessage(instructions);
+      if (!result.ok) tell(ctx, result.message, "error");
+      else if (ctx.hasUI) ctx.ui.notify(`fanout 已启动 ${result.launched.length} 个 ticket`, "info");
+      pi.sendMessage(
+        { customType: "fanout-launch", content: result.message, display: true },
+        { triggerTurn: false },
+      );
     },
+  });
+
+  pi.on("input", (event) => {
+    const text = typeof event.text === "string" ? event.text : "";
+    if (event.source === "extension") return { action: "continue" };
+    if (!/^\[(fanout|pr)\]\s/.test(text.trimStart())) return { action: "continue" };
+    if (text.includes(HANDOFF_MARKER)) return { action: "continue" };
+    const handoff = loadHandoff();
+    if (!handoff) return { action: "continue" };
+    return { action: "transform", text: `${text}\n\n${handoff.trim()}` };
   });
 
   pi.registerTool({
     name: "fanout",
     label: "Fanout",
     description:
-      "并行启动多个独立的只读 `pi -p` 子进程（各自独立上下文、可不同模型），返回每个子任务的最终报告与 token 用量。用于两轴代码评审（Standards / Spec）或其他需要独立上下文并行检查的任务。",
+      "并行启动多个独立的只读 `pi -p` 子进程（各自独立上下文、可不同模型），返回每个子任务的最终报告与 token 用量。用于需要独立上下文并行检查的任务（评审流程本身用两个独立交互式 pi pane，不调用此工具）。",
     parameters: {
       type: "object",
       properties: {

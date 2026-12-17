@@ -175,7 +175,7 @@ export function buildChildArgs(task: FanoutTaskInput): string[] {
   return args;
 }
 
-function findExecutable(name: string): string | undefined {
+export function findExecutable(name: string): string | undefined {
   for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
     if (!dir) continue;
     const candidate = path.join(dir, name);
