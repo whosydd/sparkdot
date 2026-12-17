@@ -17,7 +17,7 @@ This repo's issue-to-merged-PR workflow spans the local `pi-fanout` extension (`
 
 - **Local fanout review** is the deep authoring loop: multiple rounds, Standards + Spec two-axis review through the unmodified matt `code-review` skill (its two parallel sub-agents are replaced by the extension's `fanout` tool), fix relay, full test validation in a worktree. It owns correctness before the PR exists.
 - **GitHub PR review** is intentionally **not** the same prompt. It is a single read-only final-state gate focused on final diff scope, leftover local/generated files, high-risk integration surfaces, evidence/claims, and obvious blocking defects. It also enforces an independent merge gate on the exact pushed commit and re-runs when post-PR fixes add commits.
-- If both stages use the same model, their bug-finding overlap is high; the PR gate is kept lean and non-duplicative. `CLAUDE_REVIEW_MODEL` is a repository variable so a different model can be used for cross-model review when available. Non-blocking suggestions are allowed in the report but do not count toward `FINDINGS`.
+- If both stages use the same model, their bug-finding overlap is high; the PR gate is kept lean and non-duplicative. `CLAUDE_REVIEW_MODEL` (repository variable or secret) can point at a different model for cross-model review; this repo currently sets it to `muse-ember-1.1` at `max` effort via Secrets. Non-blocking suggestions are allowed in the report but do not count toward `FINDINGS`.
 
 ## Workflows and scripts
 
@@ -60,12 +60,12 @@ Add manually in **Settings → Secrets and variables → Actions** (or with `gh`
 gh secret set ANTHROPIC_API_KEY --repo whosydd/sparkdot
 ```
 
-Optional repository variables (secrets with the same names are accepted as fallbacks):
+Optional overrides (repository variables, or secrets with the same names as fallbacks; this repo stores them as Secrets):
 
 ```sh
-gh variable set ANTHROPIC_BASE_URL --repo whosydd/sparkdot --body 'https://opencode.ai/zen/go'
-gh variable set CLAUDE_REVIEW_MODEL --repo whosydd/sparkdot --body 'deepseek-v4.1-flash[1m]'
-gh variable set CLAUDE_REVIEW_EFFORT --repo whosydd/sparkdot --body 'max'   # 默认 max；值：low/medium/high/xhigh/max
+gh secret set ANTHROPIC_BASE_URL --repo whosydd/sparkdot --body 'https://opencode.ai/zen/go'
+gh secret set CLAUDE_REVIEW_MODEL --repo whosydd/sparkdot --body 'muse-ember-1.1'
+gh secret set CLAUDE_REVIEW_EFFORT --repo whosydd/sparkdot --body 'max'   # 默认 max；值：low/medium/high/xhigh/max
 ```
 
 If `ANTHROPIC_BASE_URL` is unset, Claude Code uses the default Anthropic endpoint. If `CLAUDE_REVIEW_MODEL` is set, it is mapped to the Claude Code model aliases used by the CLI. `CLAUDE_REVIEW_EFFORT` defaults to `max` when both the variable and secret are absent; set `CLAUDE_REVIEW_EFFORT` as a secret with `max` to keep all overrides in Secrets.
