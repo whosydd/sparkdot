@@ -1,10 +1,10 @@
 # Fanout, PR CI, auto-merge, and closeout
 
-This repo's issue-to-merged-PR workflow spans the local `pi-fanout` extension (`.pi/extensions/pi-fanout`) and GitHub Actions. GitHub is the gate for the final pushed state; the local main session stays responsible for pushing, routing failures back to the ticket's implementation pane, and cleaning up local resources.
+This repo's issue-to-merged-PR workflow spans the local `fanout` skill (`.pi/skills/fanout`) and GitHub Actions. GitHub is the gate for the final pushed state; the local main session stays responsible for pushing, routing failures back to the ticket's implementation pane, and cleaning up local resources.
 
 ## Flow
 
-1. `/fanout <issue...>` creates one worktree and one Rex tab per ticket, runs the local pi implementer and multi-round two-axis review loop (pi two-axis by default, Claude Code optional), and reports terminal states to the main session via `[fanout]` messages.
+1. `/skill:fanout <issue...>` creates one worktree and one Rex tab per ticket, runs the local pi implementer and multi-round two-axis review loop (pi two-axis by default, Claude Code optional), and reports terminal states to the main session via `[fanout]` messages.
 2. When a dispatch reaches `status=clean`, the **main session** verifies the worktree, pushes the branch, opens the PR with `Closes #<issue>`, enables GitHub auto-merge (`--auto --squash`), starts `pr-watch.sh` in the same ticket's control pane, and reports the PR link.
 3. GitHub Actions runs on every same-repo PR:
    - `CI` / `verify`: `npm ci`, `npm run lint`, `npm run format:check`, `npm run build`, `npm run typecheck`, full Playwright suite.
@@ -32,10 +32,10 @@ This repo's issue-to-merged-PR workflow spans the local `pi-fanout` extension (`
 | `.github/scripts/format-claude-stream.mjs` | Formats Claude `stream-json` into Actions log progress (tool calls, 10s heartbeats, final result). |
 | `.github/scripts/publish-claude-review.sh` | Creates or updates the sticky `<!-- dispatch-claude-review -->` PR comment. |
 | `.github/scripts/closeout-issues.sh` | Shared idempotent issue comment/close/label cleanup. |
-| `.pi/extensions/pi-fanout/scripts/ticket-control.sh` | Local multi-round implement/review/fix controller; notifies main for every terminal state. |
-| `.pi/extensions/pi-fanout/scripts/pr-watch.sh` | Per-PR watcher in the ticket control pane; reports check failures, review issues, local unpushed commits, and merge/close. |
-| `.pi/extensions/pi-fanout/scripts/pr-closeout.sh` | Main-session local + GitHub closeout after merge. |
-| `.pi/extensions/pi-fanout/scripts/render-pr-fix.sh` | Renders `prompts/pr-fix.md` for relaying GitHub failures to the implementation pane. |
+| `.pi/skills/fanout/scripts/ticket-control.sh` | Local multi-round implement/review/fix controller; notifies main for every terminal state. |
+| `.pi/skills/fanout/scripts/pr-watch.sh` | Per-PR watcher in the ticket control pane; reports check failures, review issues, local unpushed commits, and merge/close. |
+| `.pi/skills/fanout/scripts/pr-closeout.sh` | Main-session local + GitHub closeout after merge. |
+| `.pi/skills/fanout/scripts/render-pr-fix.sh` | Renders `prompts/pr-fix.md` for relaying GitHub failures to the implementation pane. |
 
 ## Required GitHub configuration
 

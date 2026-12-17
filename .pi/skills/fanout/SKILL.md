@@ -1,17 +1,18 @@
+---
+name: fanout
+description: 开发一个或多个 GitHub issue：每个 issue 使用独立 git worktree，并在单个 Rex tab 内完成交互式 pi 实现、两个独立 pi 评审 pane（Standards / Spec 两轴，可配置模型与思考等级）、自动修复与可配置轮次（默认 3 轮）的复查；评审 clean 后由主会话推送并创建 PR，交由 GitHub CI、Claude 最终门禁评审与自动合并，合并后处理 issue 并清理本地分支、worktree 和 tab。用于单 ticket 或多 tickets 并行开发。
+disable-model-invocation: true
+---
+
 # Fanout：开发一个或多个 ticket
 
-> 说明：`/fanout` 命令现在由扩展直接执行第 0–2 步（参数校验、issue/blocker 检查、worktree、npm ci、复制 `.pi/git`、渲染 prompt、创建 Rex tab + 控制 pane、写 `meta.env`），**不再把本文档注入主会话上下文**，只显示一条精简的启动摘要。本文档保留为流程参考；收到 `[fanout]` / `[pr]` 通知时由扩展自动追加的精简处理说明见 `HANDOFF.md`。
-
-输入：`/fanout <issue 编号...> [-r N]`。支持单个 ticket（如 `28`）或多个 ticket（如 `28 29`）；带轮数（如 `28 29 -r 5`）。全程用中文汇报，技术名词保留原文。`-r` 可选，表示最多评审轮数，默认 3；`N <= 3` 时忽略并仍用默认 3，只有 `N > 3` 才采用；`N > 20` 时提醒轮数过多并等待用户确认。参数为空时先询问 ticket 编号。
-
-本次调用参数：`{{ARGUMENTS}}`
-工作目录：`{{CWD}}`
-本扩展目录（下文称 `fanout_dir`）：`{{FANOUT_DIR}}`
-默认评审引擎：`{{REVIEW_ENGINE}}`；两轴模型：Standards = `{{STANDARDS_MODEL}}`，Spec = `{{SPEC_MODEL}}`；思考等级：Standards = `{{STANDARDS_THINKING}}`，Spec = `{{SPEC_THINKING}}`（可由仓库 `.pi/fanout.json` 覆盖）。
+输入：`/skill:fanout <issue 编号...> [-r N]`。支持单个 ticket（如 `28`）或多个 ticket（如 `28 29`）；带轮数（如 `28 29 -r 5`）。全程用中文汇报，技术名词保留原文。`-r` 可选，表示最多评审轮数，默认 3；`N <= 3` 时忽略并仍用默认 3，只有 `N > 3` 才采用；`N > 20` 时提醒轮数过多并等待用户确认。参数为空时先询问 ticket 编号；调用时给出的参数即本次派发的 ticket 与轮数。
 
 每个 ticket 只占用一个 Rex tab（window），tab 内包含该 ticket 的全部内容——交互式 pi 实现 pane、右侧两个独立交互式 pi 评审 pane（上 Standards / 下 Spec）、底部控制 pane；每个 ticket 使用独立 git worktree。本地评审通过后，主会话负责推送、创建 PR 并把 PR watcher 启动在同一个底部控制 pane；合并后的本地清理也收掉这个 tab。不要为评审、回传、PR 或复查另开全局 tab。
 
-扩展目录位于 `{{FANOUT_DIR}}`（即 `.pi/extensions/pi-fanout`）：模板在 `prompts/`，控制器脚本在 `scripts/`。GitHub 侧工作流与说明见 `docs/agents/ci.md`。
+技能目录位于 `.pi/skills/fanout`（下文用 `skill_dir` 表示其绝对路径）：模板在 `prompts/`，控制器脚本在 `scripts/`。GitHub 侧工作流与说明见 `docs/agents/ci.md`。
+
+评审配置：读取仓库 `.pi/fanout.json`（若存在）的 `review.engine`、`review.models.{standards,spec}`、`review.thinking.{standards,spec}`；缺省值为引擎 `pi`、两轴模型均 `opencode-go/muse-ember-1.1`、两轴思考等级均 `max`。下文用 `<review_engine>`、`<standards_model>`、`<spec_model>`、`<standards_thinking>`、`<spec_thinking>` 指代这些取值。
 
 ## 0. 前置检查
 
@@ -22,13 +23,12 @@
   有 open blocker 就停下并说明，不要硬做。
 - 阅读 `AGENTS.md`、`GLOSSARY.md`、`DESIGN.md`、`docs/adr/`（如存在）、`docs/agents/*`，后续措辞与提交信息沿用领域词汇。
 - 确认主仓库没有已跟踪文件的未提交改动：`git status --porcelain --untracked-files=no` 为空；主仓库只作 `main` 基线，不在其中实现或提交。若工作区不干净，停下询问用户。
-- 确认当前 `main` 已包含本扩展：`git cat-file -e main:.pi/extensions/pi-fanout/package.json`（否则先停下，提醒用户把扩展提交到 main，再派发）。
 - 记录环境变量：
   ```sh
   repo_root=$(git rev-parse --show-toplevel)
   repo_name=$(basename "$repo_root")
   repo_slug=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
-  fanout_dir=$(cd "$repo_root/.pi/extensions/pi-fanout" && pwd)
+  skill_dir=$(cd "$repo_root/.pi/skills/fanout" && pwd)
   main_block=$(rex whoami --json | jq -er '.block_id')
   main_window_id=$(rex whoami --json | jq -er '.window_id')
   ```
@@ -57,7 +57,7 @@
 
 ### 仅当评审引擎是 `claude`：Claude Code 信任配置
 
-用 `pi` 评审（默认 `{{REVIEW_ENGINE}}`）时跳过本节。若 `{{REVIEW_ENGINE}}` = `claude`，首次在 worktree 启动 Claude Code 前，把每个 worktree 写入 `~/.claude.json` 的 `projects.<worktree>.hasTrustDialogAccepted = true`（保留文件中的其他字段）。先备份一次原文件；文件不存在时创建 `{}`：
+用 `pi` 评审（默认 `<review_engine>`）时跳过本节。若 `<review_engine>` = `claude`，首次在 worktree 启动 Claude Code 前，把每个 worktree 写入 `~/.claude.json` 的 `projects.<worktree>.hasTrustDialogAccepted = true`（保留文件中的其他字段）。先备份一次原文件；文件不存在时创建 `{}`：
 
 ```sh
 claude_json="$HOME/.claude.json"
@@ -89,7 +89,7 @@ done
     -e "s|{{WORKTREE}}|${worktree}|g" \
     -e "s|{{BRANCH}}|${branch}|g" \
     -e "s|{{IMPL_PORT}}|${impl_port}|g" \
-    "$fanout_dir/prompts/implement.md" > "$state_dir/implement.prompt"
+    "$skill_dir/prompts/implement.md" > "$state_dir/implement.prompt"
   ```
 - 新建该 ticket 唯一的 tab（window），运行交互式 pi 实现会话，保存 `window_id` 与 `impl_block`：
   ```sh
@@ -100,16 +100,16 @@ done
 - 生成控制器启动脚本 `${state_dir}/run-control.sh`（路径用单引号）：
   ```sh
   #!/bin/bash
-  exec bash '{{FANOUT_DIR}}/scripts/ticket-control.sh' \
+  exec bash '<skill_dir>/scripts/ticket-control.sh' \
     --ticket '<n>' --worktree '<worktree>' --branch '<branch>' \
     --impl-block '<impl_block>' --impl-port '<impl_port>' \
     --review-port '<review_port>' --state-dir '<state_dir>' \
     --notify-block '<main_block>' --max-rounds '<max_rounds>' \
-    --review-engine '{{REVIEW_ENGINE}}' \
-    --standards-model '{{STANDARDS_MODEL}}' \
-    --spec-model '{{SPEC_MODEL}}' \
-    --standards-thinking '{{STANDARDS_THINKING}}' \
-    --spec-thinking '{{SPEC_THINKING}}'
+    --review-engine '<review_engine>' \
+    --standards-model '<standards_model>' \
+    --spec-model '<spec_model>' \
+    --standards-thinking '<standards_thinking>' \
+    --spec-thinking '<spec_thinking>'
   ```
 - 在实现 pane 下方 split 出底部控制 pane（同一 tab，占满底部宽度），保存 `control_block`：
   ```sh
@@ -132,11 +132,11 @@ done
   state_dir=${state_dir}
   main_block=${main_block}
   main_window_id=${main_window_id}
-  review_engine={{REVIEW_ENGINE}}
-  standards_model={{STANDARDS_MODEL}}
-  spec_model={{SPEC_MODEL}}
-  standards_thinking={{STANDARDS_THINKING}}
-  spec_thinking={{SPEC_THINKING}}
+  review_engine=<review_engine>
+  standards_model=<standards_model>
+  spec_model=<spec_model>
+  standards_thinking=<standards_thinking>
+  spec_thinking=<spec_thinking>
   EOF
   ```
 - 控制器会在首次检测到实现提交后，把两个独立评审 pane split 到实现 pane 右侧（同一 tab：右上 `review-<n>-r<r>-standards`、右下 `review-<n>-r<r>-spec`），之后布局固定为左实现、右侧上下两个评审 pane、底控制。不要为评审/回传/PR/循环另开任何 tab，也不要手工再建 watcher/relay。
@@ -171,7 +171,7 @@ done
 - 兼容 macOS 自带 bash 3.2：不使用 `declare -A`；变量紧邻中文标点或非 ASCII 字符时写成 `${var}`。
 - 评审 pane 使用 `--keep-open`，进程退出后保留输出供查看。
 - 修复完成优先看分支新提交，`fix-r<r>.done` 标记兜底；发送前会清掉旧标记。
-- 报告文件、prompt 文件名由控制器统一生成（pi 引擎的轴文件为 `review-r<r>.<axis>.{prompt,md}`，合并报告为 `review-r<r>.md`），不要在扩展文档外另写一套命名。
+- 报告文件、prompt 文件名由控制器统一生成（pi 引擎的轴文件为 `review-r<r>.<axis>.{prompt,md}`，合并报告为 `review-r<r>.md`），不要在技能文档外另写一套命名。
 - `final.txt` 里 `review_block` 仅 claude 引擎使用；pi 引擎记录 `review_block_standards=` 与 `review_block_spec=`。
 
 ## 4. 主会话：PR 提交、GitHub 最终门禁与本地 closeout
@@ -207,7 +207,7 @@ done
 6. 在同一个底部控制 pane 启动 PR watcher（控制器已退出回到 bash）：
    ```sh
    rex send --submit -b "$control_block" \
-     "bash '{{FANOUT_DIR}}/scripts/pr-watch.sh' --ticket '${n}' --repo '${repo}' --pr '${pr_number}' --branch '${branch}' --worktree '${worktree}' --state-dir '${state_dir}' --notify-block '${main_block}'"
+     "bash '<skill_dir>/scripts/pr-watch.sh' --ticket '${n}' --repo '${repo}' --pr '${pr_number}' --branch '${branch}' --worktree '${worktree}' --state-dir '${state_dir}' --notify-block '${main_block}'"
    ```
    若 `rex send` 失败，向用户报告并说明 watcher 未启动。watcher 全量事件写入 `${state_dir}/pr-events.log`；最新 Claude 最终门禁评论另存 `${state_dir}/pr-watch/last-claude-review.md`。
 7. 向用户汇报 PR URL、分支、auto-merge 已开启、watcher 已启动，然后立即结束本轮。**主会话任何阶段都不要阻塞**：不要 `sleep`、不要 `gh run watch` / `gh pr checks --watch`、不要轮询 PR/CI；进度看 GitHub Actions 实时日志（见 4.2），失败或合并由 watcher 通过 `rex send` 发 `[pr]` 通知主会话后再行动。
@@ -228,7 +228,7 @@ done
   2. 用脚本渲染修复指令：
      ```sh
      fix_prompt="${state_dir}/pr-fix-$(date +%s).md"
-     bash '{{FANOUT_DIR}}/scripts/render-pr-fix.sh' \
+     bash '<skill_dir>/scripts/render-pr-fix.sh' \
        --ticket "$n" --worktree "$worktree" --branch "$branch" \
        --pr "$pr_number" --pr-url "$pr_url" --repo "$repo" \
        --impl-port "$impl_port" --reason "<简短失败原因>" \
@@ -251,7 +251,7 @@ done
 - **已合并**：
   1. 运行：
      ```sh
-     bash '{{FANOUT_DIR}}/scripts/pr-closeout.sh' --repo "$repo" --pr "$pr_number" --state-dir "$state_dir"
+     bash '<skill_dir>/scripts/pr-closeout.sh' --repo "$repo" --pr "$pr_number" --state-dir "$state_dir"
      ```
      脚本会幂等调用共享 issue closeout（补评论/关闭/清队列标签）、同步 main、检查 worktree 是否干净、移除允许的本地辅助配置、关闭 ticket Rex window、删除本地已合并分支与残留远端分支，并写 `${state_dir}/closeout.txt`。
   2. 读取 `${state_dir}/closeout.txt`，向用户汇报：合并 commit、issue 最终状态与标签、main 是否同步、worktree/本地分支/远端分支/tab 是否清理完成，以及 `blockers`（若有）。有 blocker 时不要盲目重跑破坏性步骤，交给用户处理。
