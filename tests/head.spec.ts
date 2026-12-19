@@ -3,7 +3,7 @@ import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { initializeIsolatedLocalD1 } from './helpers/local-d1'
+import { initializeIsolatedLocalD1, runLocalD1Sql } from './helpers/local-d1'
 
 const projectRoot = fileURLToPath(new URL('..', import.meta.url))
 
@@ -117,6 +117,10 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('gives each route its own title, description and robots policy', async ({ page }) => {
+  await runLocalD1Sql('DELETE FROM "session"')
+  await runLocalD1Sql('DELETE FROM "account"')
+  await runLocalD1Sql('DELETE FROM "user"')
+
   await page.goto('/', { waitUntil: 'networkidle' })
   const home = await readRouteHead(page)
 

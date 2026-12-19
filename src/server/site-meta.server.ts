@@ -1,10 +1,12 @@
 import { env } from 'cloudflare:workers'
 
+declare const __SPARKDOT_DEV_PUBLIC_BASE_URL__: string
+
 type SiteMetaEnv = {
   BETTER_AUTH_URL?: string
 }
 
-export function normalizePublicBaseUrl(value: string | undefined): string | null {
+function normalizePublicBaseUrl(value: string | undefined): string | null {
   const trimmed = value?.trim()
   if (!trimmed) return null
   try {
@@ -19,7 +21,6 @@ export function normalizePublicBaseUrl(value: string | undefined): string | null
 
 export function readPublicBaseUrl(): string | null {
   const runtimeEnv = env as unknown as SiteMetaEnv
-  const viteEnv = import.meta.env as ImportMetaEnv & { readonly BETTER_AUTH_URL?: string }
-  const localBaseUrl = import.meta.env.DEV ? viteEnv.BETTER_AUTH_URL : undefined
+  const localBaseUrl = import.meta.env.DEV ? __SPARKDOT_DEV_PUBLIC_BASE_URL__ : ''
   return normalizePublicBaseUrl(runtimeEnv.BETTER_AUTH_URL ?? localBaseUrl)
 }

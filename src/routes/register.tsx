@@ -5,17 +5,12 @@ import { AuthPanel, AuthTextField } from '../auth/auth-form'
 import { registerErrorMessage } from '../auth/form-errors'
 import { ensureSignedOut, validateAuthRedirectSearch } from '../auth/redirect'
 import { useAuthSubmit } from '../auth/use-auth-submit'
+import { utilityHead } from '../site-meta'
 
 export const Route = createFileRoute('/register')({
   validateSearch: validateAuthRedirectSearch,
   beforeLoad: ({ context, search }) => ensureSignedOut(context.session, search),
-  head: () => ({
-    meta: [
-      { title: '注册 — SparkDot' },
-      { name: 'description', content: '用邮箱和密码注册 SparkDot 账号，提交站点并查看审核状态。' },
-      { name: 'robots', content: 'noindex' },
-    ],
-  }),
+  head: () => utilityHead('注册 — SparkDot', '用邮箱和密码注册 SparkDot 账号，提交站点并查看审核状态。'),
   component: RegisterPage,
 })
 

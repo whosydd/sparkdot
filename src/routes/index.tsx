@@ -8,6 +8,7 @@ import { ReloadAction, StatusPage } from '../route-status'
 import { getCatalog } from '../server/catalog.functions'
 import { getPublicBaseUrl } from '../server/site-meta.functions'
 import { SiteFooter, SiteHeader } from '../site-chrome'
+import { HOME_DESCRIPTION, HOME_TITLE } from '../site-meta'
 
 type SearchState = {
   q?: string
@@ -15,12 +16,9 @@ type SearchState = {
   tags?: string[]
 }
 
-type CatalogState =
-  | { status: 'available'; sites: Site[]; publicBaseUrl: string | null }
-  | { status: 'unavailable'; publicBaseUrl: string | null }
+type CatalogState = { status: 'available'; sites: Site[] } | { status: 'unavailable' }
+type CatalogLoaderData = { catalog: CatalogState; publicBaseUrl: string | null }
 
-const HOME_TITLE = 'SparkDot — 设计灵感资源库'
-const HOME_DESCRIPTION = '把精选的 UI 组件、动效、配色与设计灵感收进一个可搜索的资源库。'
 const SHARE_IMAGE_PATH = '/og-image.png'
 const SHARE_IMAGE_WIDTH = 1200
 const SHARE_IMAGE_HEIGHT = 630
@@ -98,13 +96,13 @@ const validateSearch = (search: Record<string, unknown>): SearchState => ({
 
 export const Route = createFileRoute('/')({
   validateSearch,
-  loader: async (): Promise<CatalogState> => {
+  loader: async (): Promise<CatalogLoaderData> => {
     const publicBaseUrl = await getPublicBaseUrl()
     try {
-      return { status: 'available', sites: await getCatalog(), publicBaseUrl }
+      return { catalog: { status: 'available', sites: await getCatalog() }, publicBaseUrl }
     } catch (error) {
       console.error('Catalog unavailable', error)
-      return { status: 'unavailable', publicBaseUrl }
+      return { catalog: { status: 'unavailable' }, publicBaseUrl }
     }
   },
   head: ({ loaderData }) => {
@@ -121,7 +119,7 @@ export const Route = createFileRoute('/')({
 })
 
 function LibraryPage() {
-  const catalog = Route.useLoaderData()
+  const { catalog } = Route.useLoaderData()
   if (catalog.status === 'unavailable') return <CatalogUnavailable />
   return <LibraryCatalog sites={catalog.sites} />
 }
