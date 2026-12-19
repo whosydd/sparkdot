@@ -3,6 +3,13 @@ import { AuthShell } from '../auth/auth-shell'
 import { getSubmissionAccess } from '../server/auth.functions'
 
 export const Route = createFileRoute('/submit')({
+  head: () => ({
+    meta: [
+      { title: '提交站点 — SparkDot' },
+      { name: 'description', content: '向 SparkDot 提交待审核站点，并查看审核状态。' },
+      { name: 'robots', content: 'noindex' },
+    ],
+  }),
   loader: async () => {
     const access = await getSubmissionAccess()
     if (access.status === 'anonymous') {

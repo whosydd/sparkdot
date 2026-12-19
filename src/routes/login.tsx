@@ -9,6 +9,13 @@ import { useAuthSubmit } from '../auth/use-auth-submit'
 export const Route = createFileRoute('/login')({
   validateSearch: validateAuthRedirectSearch,
   beforeLoad: ({ context, search }) => ensureSignedOut(context.session, search),
+  head: () => ({
+    meta: [
+      { title: '登录 — SparkDot' },
+      { name: 'description', content: '登录 SparkDot 账号，继续提交站点并查看审核状态。' },
+      { name: 'robots', content: 'noindex' },
+    ],
+  }),
   component: LoginPage,
 })
 

@@ -23,6 +23,11 @@ export const Route = createRootRoute({
       { name: 'theme-color', content: '#10110f' },
     ],
     links: [
+      { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+      { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' },
+      { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
+      { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
+      { rel: 'manifest', href: '/site.webmanifest' },
       { rel: 'stylesheet', href: appCss },
       { rel: 'stylesheet', href: figmaCss },
       { rel: 'stylesheet', href: featuredCarouselCss },

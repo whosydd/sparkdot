@@ -6,6 +6,7 @@ import { SparkIcon } from '../auth/brand-lockup'
 import type { Site } from '../catalog/site'
 import { ReloadAction, StatusPage } from '../route-status'
 import { getCatalog } from '../server/catalog.functions'
+import { getPublicBaseUrl } from '../server/site-meta.functions'
 import { SiteFooter, SiteHeader } from '../site-chrome'
 
 type SearchState = {
@@ -14,7 +15,37 @@ type SearchState = {
   tags?: string[]
 }
 
-type CatalogState = { status: 'available'; sites: Site[] } | { status: 'unavailable' }
+type CatalogState =
+  | { status: 'available'; sites: Site[]; publicBaseUrl: string | null }
+  | { status: 'unavailable'; publicBaseUrl: string | null }
+
+const HOME_TITLE = 'SparkDot — 设计灵感资源库'
+const HOME_DESCRIPTION = '把精选的 UI 组件、动效、配色与设计灵感收进一个可搜索的资源库。'
+const SHARE_IMAGE_PATH = '/og-image.png'
+const SHARE_IMAGE_WIDTH = 1200
+const SHARE_IMAGE_HEIGHT = 630
+
+function buildHomeMeta(publicBaseUrl: string | null) {
+  const shareImageUrl = publicBaseUrl ? `${publicBaseUrl}${SHARE_IMAGE_PATH}` : SHARE_IMAGE_PATH
+  return [
+    { title: HOME_TITLE },
+    { name: 'description', content: HOME_DESCRIPTION },
+    { property: 'og:type', content: 'website' },
+    { property: 'og:site_name', content: 'SparkDot' },
+    { property: 'og:locale', content: 'zh_CN' },
+    { property: 'og:title', content: HOME_TITLE },
+    { property: 'og:description', content: HOME_DESCRIPTION },
+    ...(publicBaseUrl ? [{ property: 'og:url', content: `${publicBaseUrl}/` }] : []),
+    { property: 'og:image', content: shareImageUrl },
+    { property: 'og:image:width', content: String(SHARE_IMAGE_WIDTH) },
+    { property: 'og:image:height', content: String(SHARE_IMAGE_HEIGHT) },
+    { property: 'og:image:alt', content: HOME_TITLE },
+    { name: 'twitter:card', content: 'summary_large_image' },
+    { name: 'twitter:title', content: HOME_TITLE },
+    { name: 'twitter:description', content: HOME_DESCRIPTION },
+    { name: 'twitter:image', content: shareImageUrl },
+  ]
+}
 
 const featuredSelections = [
   {
@@ -68,14 +99,24 @@ const validateSearch = (search: Record<string, unknown>): SearchState => ({
 export const Route = createFileRoute('/')({
   validateSearch,
   loader: async (): Promise<CatalogState> => {
+    const publicBaseUrl = await getPublicBaseUrl()
     try {
-      return { status: 'available', sites: await getCatalog() }
+      return { status: 'available', sites: await getCatalog(), publicBaseUrl }
     } catch (error) {
       console.error('Catalog unavailable', error)
-      return { status: 'unavailable' }
+      return { status: 'unavailable', publicBaseUrl }
     }
   },
-  head: () => ({ links: [{ rel: 'stylesheet', href: mobileFiltersCss }] }),
+  head: ({ loaderData }) => {
+    const publicBaseUrl = loaderData?.publicBaseUrl ?? null
+    return {
+      meta: buildHomeMeta(publicBaseUrl),
+      links: [
+        { rel: 'stylesheet', href: mobileFiltersCss },
+        ...(publicBaseUrl ? [{ rel: 'canonical', href: `${publicBaseUrl}/` }] : []),
+      ],
+    }
+  },
   component: LibraryPage,
 })
 

@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 const localD1StateDirectory = process.env.SPARKDOT_D1_STATE_DIR
 
 export default defineConfig({
+  envPrefix: ['VITE_', 'BETTER_AUTH_URL'],
   plugins: [
     cloudflare({
       viteEnvironment: { name: 'ssr' },
