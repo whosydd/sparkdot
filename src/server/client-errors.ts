@@ -2,7 +2,6 @@ import {
   MAX_CLIENT_ERROR_MESSAGE_LENGTH,
   MAX_CLIENT_ERROR_USER_AGENT_LENGTH,
   normalizeClientErrorPathname,
-  sanitizeClientErrorField,
   sanitizeClientErrorMessage,
   type ClientErrorReport,
 } from '../client-errors'
@@ -29,10 +28,10 @@ function isClientErrorReport(value: unknown): value is ClientErrorReport {
   if (sanitizeClientErrorMessage(report.message) !== report.message) return false
   if (report.pathname !== normalizeClientErrorPathname(report.pathname)) return false
   if (!report.pathname.startsWith('/')) return false
-  if (sanitizeClientErrorField(report.pathname) !== report.pathname) return false
+  if (sanitizeClientErrorMessage(report.pathname) !== report.pathname) return false
   if (!isIsoTimestamp(report.at)) return false
   if (report.userAgent.length > MAX_CLIENT_ERROR_USER_AGENT_LENGTH) return false
-  if (sanitizeClientErrorField(report.userAgent) !== report.userAgent) return false
+  if (sanitizeClientErrorMessage(report.userAgent) !== report.userAgent) return false
   return true
 }
 

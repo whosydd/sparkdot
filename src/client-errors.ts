@@ -33,30 +33,91 @@ type ClientErrorReportInput = {
 const redacted = '[redacted]'
 const fragmentPattern = /[?#][^\s]*/g
 const emailPattern = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
+const sensitiveStemSource = [
+  'passwords?',
+  'passphrase',
+  'passcode',
+  'passwd',
+  'pass',
+  'pswd',
+  'psw',
+  'pwd',
+  'pw',
+  'tokens?',
+  'tok',
+  'secrets?',
+  'keys?',
+  'cookies?',
+  'bearer',
+  'authorization',
+  'auth',
+  'oauth',
+  'jwt',
+  'credentials?',
+  'creds?',
+  'sessions?',
+  'sess',
+  'ses',
+  'sid',
+  'otp',
+  'pin',
+  'apikey',
+  'localstorage',
+  'sessionstorage',
+].join('|')
+const sensitiveStemPattern = new RegExp(sensitiveStemSource, 'gi')
+const quotedValueSource = '(?:"[^"]*"|\'[^\']*\'|`[^`]*`|[^\\s,;]+(?:\\s+[^\\s,;]+)*)'
+const sensitiveKeyPattern = new RegExp(
+  String.raw`\b(?:[A-Za-z0-9_-]+[_\s-]*)?(?:${sensitiveStemSource})[^\s:=;,|-]*(?:\s*(?:(?:[:=]|={1,2}>|-+>)\s*)+|\s*[;,|-]+\s*|\s+(?:(?:(?:is|was|are|were)\s+(?:equal|set)\s+to|(?:equals?|equal)\s+to|is|was|are|were|equals?)\s+)?)` +
+    quotedValueSource,
+  'gi',
+)
 const authSchemePattern =
   /\b(?:Bearer|Basic|Digest|Negotiate|Token|OAuth|NTLM|HOBA|Mutual|Custom|ApiKey|DPoP|AWS4-HMAC-SHA256|SCRAM-SHA-\d+)\s+(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+)/gi
-const genericAuthSchemePattern =
-  /\b(?:(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z]{3,}[A-Za-z0-9]*|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)\s+(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+)|\b[A-Z][a-z]+\s+[^\s,;]*\d[^\s,;]*/g
-const sensitiveKeyPattern =
-  /\b(?:[A-Za-z0-9_-]+[_\s-]*)?(?:passwords?|passwd|passphrase|passcode|pass|pwd|pw|tokens?|secrets?|keys?|cookies?|bearer|authorization|auth|oauth|jwt|credentials?|sessions?|sid|localstorage|sessionstorage)[^\s:=;,|-]*(?:\s*(?:(?:[:=]|={1,2}>|-+>)\s*)+|\s*[;,|-]+\s*|\s+(?:(?:(?:is|was|are|were)\s+(?:equal|set)\s+to|(?:equals?|equal)\s+to|is|was|are|were|equals?)\s+)?)(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+(?:\s+[^\s,;]+)*)/gi
+const brandedAuthSchemePattern =
+  /\b(?:(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z]{3,}[A-Za-z0-9]*|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)\s+(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+)/g
+const arbitraryAuthSchemePattern =
+  /\b[A-Za-z][A-Za-z0-9-]*\s+(?:[^\s,;]*(?:secret|token|pass|key|cookie|cred|session|auth|jwt|otp|pin)[^\s,;]*|[A-Za-z][A-Za-z0-9]*\d[A-Za-z0-9]*|\d+[A-Za-z][A-Za-z0-9]*)/gi
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
 
-function sanitizeClientErrorValue(value: string, includeGenericAuthSchemes: boolean): string {
-  let sanitized = value
-    .replace(sensitiveKeyPattern, redacted)
-    .replace(fragmentPattern, redacted)
-    .replace(emailPattern, redacted)
-    .replace(authSchemePattern, redacted)
-  if (includeGenericAuthSchemes) sanitized = sanitized.replace(genericAuthSchemePattern, redacted)
-  return sanitized.replace(assignmentPattern, redacted).slice(0, MAX_CLIENT_ERROR_MESSAGE_LENGTH)
+function redactSensitiveTokens(value: string): string {
+  return value.replace(/[^\s,;]+/g, (token) => {
+    if (token === redacted) return token
+    sensitiveStemPattern.lastIndex = 0
+    let match = sensitiveStemPattern.exec(token)
+    while (match) {
+      const stem = match[0]
+      const index = match.index
+      const previous = index > 0 ? token[index - 1] : ''
+      const first = stem[0]
+      const componentBoundary =
+        index === 0 ||
+        !/[A-Za-z0-9]/.test(previous) ||
+        (first === first.toUpperCase() && first !== first.toLowerCase()) ||
+        stem.length >= 6 ||
+        /\d/.test(token)
+      if (componentBoundary) return redacted
+      match = sensitiveStemPattern.exec(token)
+    }
+    return token
+  })
+}
+
+function sanitizeClientErrorValue(value: string): string {
+  return redactSensitiveTokens(
+    value
+      .replace(sensitiveKeyPattern, redacted)
+      .replace(fragmentPattern, redacted)
+      .replace(emailPattern, redacted)
+      .replace(authSchemePattern, redacted)
+      .replace(brandedAuthSchemePattern, redacted)
+      .replace(arbitraryAuthSchemePattern, redacted)
+      .replace(assignmentPattern, redacted),
+  ).slice(0, MAX_CLIENT_ERROR_MESSAGE_LENGTH)
 }
 
 export function sanitizeClientErrorMessage(message: string): string {
-  return sanitizeClientErrorValue(message, true)
-}
-
-export function sanitizeClientErrorField(value: string): string {
-  return sanitizeClientErrorValue(value, false)
+  return sanitizeClientErrorValue(message)
 }
 
 export function normalizeClientErrorPathname(pathname: string): string {
@@ -68,9 +129,9 @@ export function buildClientErrorPayload(input: ClientErrorReportInput): ClientEr
 
   return {
     message: sanitizeClientErrorMessage(input.message),
-    pathname: sanitizeClientErrorField(normalizeClientErrorPathname(input.pathname)),
+    pathname: sanitizeClientErrorMessage(normalizeClientErrorPathname(input.pathname)),
     at,
-    userAgent: sanitizeClientErrorField(input.userAgent).slice(0, MAX_CLIENT_ERROR_USER_AGENT_LENGTH),
+    userAgent: sanitizeClientErrorMessage(input.userAgent).slice(0, MAX_CLIENT_ERROR_USER_AGENT_LENGTH),
   }
 }
 

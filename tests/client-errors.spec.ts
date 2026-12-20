@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { buildClientErrorPayload } from '../src/client-errors'
+import { buildClientErrorPayload, sanitizeClientErrorMessage } from '../src/client-errors'
 import { handleClientErrorRequest } from '../src/server/client-errors'
 
 type CapturedReport = {
@@ -305,6 +305,36 @@ test('writes a structured client_error log only for valid client error reports',
     { ...validPayload, message: 'password [bracketsecret999]' },
     { ...validPayload, message: 'pw: pwsecret999' },
     { ...validPayload, message: 'sid: sidsecret999' },
+    { ...validPayload, message: 'fooscheme foosecret999' },
+    { ...validPayload, message: 'foo foosecret999' },
+    { ...validPayload, message: 'Zebra zebrasecret' },
+    { ...validPayload, message: 'Scheme schemesecret' },
+    { ...validPayload, message: 'myScheme myscheme999' },
+    { ...validPayload, message: 'AB absecret999' },
+    { ...validPayload, message: 'password/MARKER999' },
+    { ...validPayload, message: 'password\\MARKER999' },
+    { ...validPayload, message: 'password_MARKER999' },
+    { ...validPayload, message: 'password.MARKER999' },
+    { ...validPayload, message: 'password~MARKER999' },
+    { ...validPayload, message: 'password+MARKER999' },
+    { ...validPayload, message: 'password@MARKER999' },
+    { ...validPayload, message: 'password(MARKER999)' },
+    { ...validPayload, message: 'password"MARKER999"' },
+    { ...validPayload, message: 'passwordMARKER999' },
+    { ...validPayload, message: 'tokenMARKER999' },
+    { ...validPayload, message: 'pwMARKER999' },
+    { ...validPayload, message: 'sidMARKER999' },
+    { ...validPayload, message: 'creds: credsecret999' },
+    { ...validPayload, message: 'cred: credsecret998' },
+    { ...validPayload, message: 'tok: toksecret999' },
+    { ...validPayload, message: 'sess: sesssecret999' },
+    { ...validPayload, message: 'ses: sessecret997' },
+    { ...validPayload, message: 'psw: pswsecret999' },
+    { ...validPayload, message: 'pswd: pswdsecret999' },
+    { ...validPayload, message: 'pin: pinsecret999' },
+    { ...validPayload, message: 'otp: otpsecret999' },
+    { ...validPayload, userAgent: 'MyScheme myscheme999' },
+    { ...validPayload, userAgent: 'CustomScheme customsecret999' },
     { ...validPayload, pathname: '/x?token=secret' },
     { ...validPayload, pathname: '/x#fragment' },
     { ...validPayload, pathname: '/user@example.com' },
@@ -490,6 +520,34 @@ test('builds a redacted, bounded client error payload', () => {
     ['password [bracketsecret999]', 'bracketsecret999'],
     ['pw: pwsecret999', 'pwsecret999'],
     ['sid: sidsecret999', 'sidsecret999'],
+    ['fooscheme foosecret999', 'foosecret999'],
+    ['foo foosecret999', 'foosecret999'],
+    ['Zebra zebrasecret', 'zebrasecret'],
+    ['Scheme schemesecret', 'schemesecret'],
+    ['myScheme myscheme999', 'myscheme999'],
+    ['AB absecret999', 'absecret999'],
+    ['password/MARKER999', 'MARKER999'],
+    ['password\\MARKER999', 'MARKER999'],
+    ['password_MARKER999', 'MARKER999'],
+    ['password.MARKER999', 'MARKER999'],
+    ['password~MARKER999', 'MARKER999'],
+    ['password+MARKER999', 'MARKER999'],
+    ['password@MARKER999', 'MARKER999'],
+    ['password(MARKER999)', 'MARKER999'],
+    ['password"MARKER999"', 'MARKER999'],
+    ['passwordMARKER999', 'MARKER999'],
+    ['tokenMARKER999', 'MARKER999'],
+    ['pwMARKER999', 'MARKER999'],
+    ['sidMARKER999', 'MARKER999'],
+    ['creds: credsecret999', 'credsecret999'],
+    ['cred: credsecret998', 'credsecret998'],
+    ['tok: toksecret999', 'toksecret999'],
+    ['sess: sesssecret999', 'sesssecret999'],
+    ['ses: sessecret997', 'sessecret997'],
+    ['psw: pswsecret999', 'pswsecret999'],
+    ['pswd: pswdsecret999', 'pswdsecret999'],
+    ['pin: pinsecret999', 'pinsecret999'],
+    ['otp: otpsecret999', 'otpsecret999'],
   ] as const
   for (const [message, sensitive] of edgeCases) {
     const serializedEdge = JSON.stringify(
@@ -501,5 +559,19 @@ test('builds a redacted, bounded client error payload', () => {
       }),
     )
     expect(serializedEdge, message).not.toContain(sensitive)
+    const sanitizedOnce = sanitizeClientErrorMessage(message)
+    expect(sanitizeClientErrorMessage(sanitizedOnce), message).toBe(sanitizedOnce)
+  }
+
+  for (const userAgent of ['MyScheme myscheme999', 'CustomScheme customsecret999']) {
+    const fieldPayload = buildClientErrorPayload({
+      message: 'boom',
+      pathname: '/',
+      at: '2026-01-02T03:04:05.000Z',
+      userAgent,
+    })
+    expect(JSON.stringify(fieldPayload)).not.toContain(userAgent)
+    const sanitizedOnce = sanitizeClientErrorMessage(userAgent)
+    expect(sanitizeClientErrorMessage(sanitizedOnce)).toBe(sanitizedOnce)
   }
 })
