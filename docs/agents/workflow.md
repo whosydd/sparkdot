@@ -65,7 +65,7 @@ The implement prompt follows matt `implement` plus `karpathy-guidelines`, with t
 
 - On `status=clean` (including a passing `final-test.log`), the main session pushes, writes the PR body with matt `pr`, opens the PR with `Closes #<n>`, enables auto-merge, and starts `pr-watch.sh` in the existing control pane.
 - `verify` and `claude-review` remain required. The final gate should use a different model from the local reviewers: `.pi/fanout.json` currently uses `muse-ember-1.1` at `max` on both local axes, and `CLAUDE_REVIEW_MODEL` is also `muse-ember-1.1`. Pick a different available model (for example `kimi-k3.1-pro` or `glm-5.4`) for `claude-review` and keep its prompt lean.
-- PR failures return to the implementation pane through `render-pr-fix.sh`; only blocking failures are relayed. Merge and local closeout follow `docs/agents/pr-closeout.md`.
+- PR failures return to the implementation pane through `render-pr-fix.sh`; only blocking failures are relayed. The implementation pane always sends a `[pr-fix]` completion notice to the main session, even when no commit is needed, so a flake/no-op outcome cannot stall the loop. Merge and local closeout follow `docs/agents/pr-closeout.md`.
 
 ## Prompt overrides and remaining overlaps
 

@@ -5,6 +5,7 @@
 - 分支：{{BRANCH}}
 - 触发原因：{{REASON}}
 - 主会话事件日志：{{EVENTS_LOG}}
+- 主会话 notify block：{{NOTIFY_BLOCK}}
 
 先读取 PR 评论、检查结果与评审报告：
 
@@ -22,6 +23,11 @@
 - 修完必须验证：
   - `npx tsc --noEmit` 通过
   - 按需针对失败项运行相关单个测试文件（使用独立端口 `{{IMPL_PORT}}` 的未跟踪 `playwright.local.config.ts`，若不存在则按实现阶段规则创建，不要提交）；**不要运行全量 Playwright 套件**，推送后由 GitHub CI `verify` 重新运行全量测试
-- 完成后追加一个 conventional commit（英文 type + subject，body 说明 why）；不要 amend 之前的提交
+- 如果确认失败是既有 flaky 或与 issue 无关且无需改代码：不要制造空提交或无关改动，在汇报中说明复现证据与建议（例如重跑 CI）
+- 若需要改动：完成后追加一个 conventional commit（英文 type + subject，body 说明 why）；不要 amend 之前的提交
 - 不要 push、不要开或合并 PR、不要关 issue；由主会话负责推送更新 PR
+- 无论是否产生新提交，结束前都必须通知主会话：
+  ```sh
+  rex send --submit -b '{{NOTIFY_BLOCK}}' "[pr-fix] ticket #{{TICKET}} PR #{{PR}} 已完成：<是否新增提交、commit、验证结果与结论>"
+  ```
 - 逐条用中文汇报处理结果，最后单独一行写 `PR_FIX_DONE`
