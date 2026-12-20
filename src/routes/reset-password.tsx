@@ -2,7 +2,8 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AuthPanel, AuthTextField } from '../auth/auth-form'
 import { authClient } from '../auth/client'
-import { resetPasswordErrorMessage } from '../auth/form-errors'
+import { INVALID_RESET_TOKEN_MESSAGE, resetPasswordErrorMessage } from '../auth/form-errors'
+import { PASSWORD_RESET_SUCCESS_PATH } from '../auth/redirect'
 import { useAuthSubmit } from '../auth/use-auth-submit'
 import { getResetPasswordTokenStatus } from '../server/auth.functions'
 import { noindexHead } from '../site-meta'
@@ -29,12 +30,12 @@ export const Route = createFileRoute('/reset-password')({
 function ResetPasswordPage() {
   const search = Route.useSearch()
   const { status } = Route.useLoaderData()
-  const invalidTokenMessage = status === 'invalid' ? '重置链接无效或已过期，请重新申请重置密码。' : null
+  const invalidTokenMessage = status === 'invalid' ? INVALID_RESET_TOKEN_MESSAGE : null
   const [password, setPassword] = useState('')
   const { pending, error, handleSubmit } = useAuthSubmit({
     action: () => authClient.resetPassword({ newPassword: password, token: search.token ?? '' }),
     mapError: resetPasswordErrorMessage,
-    onSuccess: () => window.location.assign('/login?reset=success'),
+    onSuccess: () => window.location.assign(PASSWORD_RESET_SUCCESS_PATH),
   })
 
   return (

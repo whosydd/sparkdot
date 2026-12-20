@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { type FormEvent, useState } from 'react'
+import { useState } from 'react'
 import { AuthPanel, AuthTextField } from '../auth/auth-form'
 import { authClient } from '../auth/client'
 import { forgotPasswordErrorMessage } from '../auth/form-errors'
+import { useAuthSubmit } from '../auth/use-auth-submit'
 import { noindexHead } from '../site-meta'
 
 export const Route = createFileRoute('/forgot-password')({
@@ -12,31 +13,12 @@ export const Route = createFileRoute('/forgot-password')({
 
 function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
-  const [pending, setPending] = useState(false)
   const [sent, setSent] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (pending) return
-    setPending(true)
-    setError(null)
-    setSent(false)
-    try {
-      const result = await authClient.requestPasswordReset({ email: email.trim() })
-      const message = result.error ? forgotPasswordErrorMessage(result.error) : null
-      if (message) {
-        setError(message)
-        return
-      }
-      setSent(true)
-    } catch {
-      // Delivery failures and other non-validation errors keep the same anti-enumeration success prompt.
-      setSent(true)
-    } finally {
-      setPending(false)
-    }
-  }
+  const { pending, error, handleSubmit } = useAuthSubmit({
+    action: () => authClient.requestPasswordReset({ email: email.trim() }),
+    mapError: forgotPasswordErrorMessage,
+    onSuccess: () => setSent(true),
+  })
 
   return (
     <AuthPanel
@@ -46,7 +28,13 @@ function ForgotPasswordPage() {
       notice={sent ? '如果该邮箱已注册，我们已发送密码重置邮件，请查收。' : null}
       error={error}
     >
-      <form className="auth-form" onSubmit={handleSubmit}>
+      <form
+        className="auth-form"
+        onSubmit={(event) => {
+          setSent(false)
+          void handleSubmit(event)
+        }}
+      >
         <AuthTextField
           id="forgot-password-email"
           label="邮箱"

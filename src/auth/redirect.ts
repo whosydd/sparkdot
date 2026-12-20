@@ -4,6 +4,9 @@ export type AuthRedirectSearch = {
   redirect?: string
 }
 
+export const PASSWORD_RESET_SUCCESS_VALUE = 'success' as const
+export const PASSWORD_RESET_SUCCESS_PATH = `/login?reset=${PASSWORD_RESET_SUCCESS_VALUE}`
+
 export function safeRedirectPath(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return undefined

@@ -57,11 +57,13 @@ export function forgotPasswordErrorMessage(error: unknown): string | null {
   return null
 }
 
+export const INVALID_RESET_TOKEN_MESSAGE = '重置链接无效或已过期，请重新申请重置密码。'
+
 export function resetPasswordErrorMessage(error: unknown): string {
   const { code, message, status } = readError(error)
   if (status === 429) return '尝试次数过多，请稍后再试。'
   if (code === 'INVALID_TOKEN' || message?.toLowerCase().includes('invalid token')) {
-    return '重置链接无效或已过期，请重新申请重置密码。'
+    return INVALID_RESET_TOKEN_MESSAGE
   }
   if (code === 'PASSWORD_TOO_SHORT' || message?.includes('Password too short')) {
     return '密码至少需要 8 个字符。'

@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { useState } from 'react'
 
 export function useAuthSubmit({
   action,
@@ -7,7 +7,7 @@ export function useAuthSubmit({
   onSuccess,
 }: {
   action: () => Promise<{ error: unknown }>
-  mapError: (error: unknown) => string
+  mapError: (error: unknown) => string | null
   onSuccess: () => void
 }) {
   const [pending, setPending] = useState(false)
@@ -21,14 +21,20 @@ export function useAuthSubmit({
     try {
       const result = await action()
       if (result.error) {
-        setError(mapError(result.error))
-        setPending(false)
-        return
+        const message = mapError(result.error)
+        if (message) {
+          setError(message)
+          setPending(false)
+          return
+        }
       }
+      setPending(false)
       onSuccess()
     } catch {
-      setError(mapError(null))
+      const message = mapError(null)
       setPending(false)
+      if (message) setError(message)
+      else onSuccess()
     }
   }
 

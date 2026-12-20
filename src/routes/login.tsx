@@ -3,14 +3,21 @@ import { useState } from 'react'
 import { AuthPanel, AuthTextField } from '../auth/auth-form'
 import { authClient } from '../auth/client'
 import { loginErrorMessage } from '../auth/form-errors'
-import { type AuthRedirectSearch, ensureSignedOut, validateAuthRedirectSearch } from '../auth/redirect'
+import {
+  type AuthRedirectSearch,
+  ensureSignedOut,
+  PASSWORD_RESET_SUCCESS_VALUE,
+  validateAuthRedirectSearch,
+} from '../auth/redirect'
 import { useAuthSubmit } from '../auth/use-auth-submit'
 import { noindexHead } from '../site-meta'
 
 export const Route = createFileRoute('/login')({
-  validateSearch: (search: Record<string, unknown>): AuthRedirectSearch & { reset?: 'success' } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): AuthRedirectSearch & { reset?: typeof PASSWORD_RESET_SUCCESS_VALUE } => ({
     ...validateAuthRedirectSearch(search),
-    reset: search.reset === 'success' ? 'success' : undefined,
+    reset: search.reset === PASSWORD_RESET_SUCCESS_VALUE ? PASSWORD_RESET_SUCCESS_VALUE : undefined,
   }),
   beforeLoad: ({ context, search }) => ensureSignedOut(context.session, search),
   head: () => noindexHead('登录 — SparkDot', '登录 SparkDot 账号，继续提交站点并查看审核状态。'),
@@ -21,7 +28,7 @@ function LoginPage() {
   const search = Route.useSearch()
   const redirectTarget = search.redirect ?? '/'
   const notice =
-    search.reset === 'success'
+    search.reset === PASSWORD_RESET_SUCCESS_VALUE
       ? '密码已重置，请使用新密码登录。'
       : search.redirect?.startsWith('/submit')
         ? '请先登录后提交站点。'
