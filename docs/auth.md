@@ -7,16 +7,20 @@ available to Visitors without signing in.
 ## Schema and configuration
 
 `migrations/0002_create_auth.sql` creates the Better Auth `user`, `account`,
-`session` and `verification` tables. `npm run db:local:init` applies it with the
-Site migrations; remote environments apply `migrations/` through their D1
-migration command (see `docs/d1.md`).
+`session` and `verification` tables. `migrations/0003_create_email_outbox.sql`
+creates the local/test `email_outbox` table. `npm run db:local:init` applies them
+with the Site migrations; remote environments apply `migrations/` through their
+D1 migration command (see `docs/d1.md`).
 
 Better Auth reads its runtime settings from the Worker environment:
 
 | Variable | Purpose |
 | --- | --- |
 | `BETTER_AUTH_SECRET` | Signs sessions and cookies. Required in production; use a random value of at least 32 characters. |
-| `BETTER_AUTH_URL` | Public base URL of the deployment, such as `https://sparkdot.example.com`. Recommended in preview and production. |
+| `BETTER_AUTH_URL` | Public base URL of the deployment, such as `https://sparkdot.example.com`. Recommended in preview and production; also used for password reset email links when set. |
+| `EMAIL_PROVIDER` | `test` in local development and tests, `resend` in production builds. An explicit value overrides the default. `test` is rejected in production builds. |
+| `EMAIL_API_KEY` | Resend API key. Required when `EMAIL_PROVIDER=resend`. |
+| `EMAIL_FROM` | Verified sender address for Resend. Required when `EMAIL_PROVIDER=resend`. |
 
 Local development uses a development default when `BETTER_AUTH_SECRET` is not
 set; production builds require it with at least 32 characters and fail closed
@@ -28,6 +32,32 @@ by Better Auth and session cookies are `HttpOnly` and `SameSite=Lax`.
 Better Auth's built-in rate limiter keeps counters in memory per Worker isolate
 by default. Pair it with Cloudflare edge rate limiting or shared storage when
 global limits across isolates are required.
+
+## Email delivery and password reset
+
+Server code sends mail through the replaceable adapter in
+`src/server/email.server.ts`, configured only by the environment variables above.
+The production adapter calls the Resend-compatible HTTP API with `fetch`; no
+mail SDK is bundled. When production email is not configured or a send fails,
+the server logs the error and keeps each flow's safe user-facing prompt instead
+of exposing internal details.
+
+Local development and tests use the `test` adapter by default. It writes each
+message to the local D1 `email_outbox` table (`to`, `subject`, `text`, `html`,
+`createdAt`) without sending mail or making outbound requests, so tests can read
+the reset link with local D1 queries. There is no HTTP endpoint for the test
+mailbox in any deployment.
+
+`/login` links to `/forgot-password`, which requests a Better Auth password reset
+for any well-formed email and always shows the same Chinese success prompt
+whether the email exists or delivery fails. Better Auth tokens expire after one
+hour, are single-use, and reset links land on `/reset-password?token=...`.
+Resetting a password revokes the account's existing sessions
+(`revokeSessionsOnPasswordReset`), so the user signs in again with the new
+password. Invalid or expired links show a Chinese prompt with a way to request a
+new link. `/forgot-password` and `/reset-password` have their own title,
+description and `noindex` robots metadata and use the shared route error
+boundary.
 
 ## Roles and protected entries
 

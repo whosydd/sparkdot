@@ -6,6 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const projectRoot = fileURLToPath(new URL('../..', import.meta.url))
 const initScript = join(projectRoot, 'scripts', 'init-local-d1.mjs')
 
+type RawD1Result = {
+  results?: {
+    columns?: string[]
+    rows?: unknown[][]
+  }
+}
+
 function resetLocalD1State(stateDirectory: string): void {
   const result = spawnSync(process.execPath, [initScript, '--persist-to', stateDirectory], {
     cwd: projectRoot,
@@ -34,15 +41,23 @@ export function resetIsolatedLocalD1(): void {
   resetLocalD1State(getLocalD1StateDirectory())
 }
 
-export async function runLocalD1Sql(sql: string): Promise<void> {
+export async function runLocalD1Sql<T extends Record<string, unknown> = Record<string, unknown>>(
+  sql: string,
+): Promise<T[]> {
   const { executeSql } = (await import(pathToFileURL(initScript).href)) as {
-    executeSql: (sql: string, persistTo?: string) => unknown[]
+    executeSql: (sql: string, persistTo?: string) => RawD1Result[]
   }
-  executeSql(sql, getLocalD1StateDirectory())
+  const results = executeSql(sql, getLocalD1StateDirectory())
+  const result = results.at(-1)
+  const columns = result?.results?.columns ?? []
+  const rows = result?.results?.rows ?? []
+  return rows.map((row) => Object.fromEntries(columns.map((column, index) => [column, row[index]]))) as T[]
 }
 
 export async function clearAccounts(): Promise<void> {
   await runLocalD1Sql('DELETE FROM "session"')
   await runLocalD1Sql('DELETE FROM "account"')
   await runLocalD1Sql('DELETE FROM "user"')
+  await runLocalD1Sql('DELETE FROM "verification"')
+  await runLocalD1Sql('DELETE FROM "email_outbox"')
 }
