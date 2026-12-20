@@ -56,6 +56,18 @@ const chineseStemSource = [
   '授權碼',
   '安全码',
   '安全碼',
+  '通行码',
+  '通行碼',
+  '登录码',
+  '登錄碼',
+  '登陆码',
+  '登陸碼',
+  '登入码',
+  '登入碼',
+  '解锁码',
+  '解鎖碼',
+  '访问码',
+  '訪問碼',
   '助记词',
   '助記詞',
   '恢复码',
@@ -114,8 +126,10 @@ const sensitiveStemSource = [
   'pepper',
   'access[_\\s.-]*code',
   'verification[_\\s.-]*code',
-  'recovery[_\\s.-]*code',
+  'recovery[_\\s.-]*(?:code|phrase)',
   'security[_\\s.-]*code',
+  'backup[_\\s.-]*(?:code|phrase)',
+  'unlock[_\\s.-]*(?:code|phrase)',
   'mnemonic',
   'plain[_\\s.-]*text',
   'entropy',
@@ -130,30 +144,35 @@ const credentialLabelPattern = new RegExp(
   String.raw`(?:\b[A-Za-z0-9_-]+[_\s-]*)?(?:${sensitiveStemSource})[^\s:=;,|$-]*${labelSeparatorSource}+${quotedValueSource}`,
   'gi',
 )
+const authSchemeStartSource = String.raw`(?<!\[)\b`
 const authSchemeSeparatorSource = String.raw`[\s:=|>@_/~+%*(<$!.,;?&#^\x5c-]`
+const schemeWordSeparatorSource = String.raw`(?:[\s:=|>@_/~+%*(){}'"\x60<$!.,;?&#^\x5c-]|\]|\[(?!redacted\]))`
+const schemeWordBareValueCharSource = String.raw`[^\s,;'"\x60\[\]{}()<>]`
+const authBareValueCharSource = String.raw`[A-Za-z0-9_.\-_/+=~]`
+const authSchemeValueEndSource = String.raw`(?=$|[\s,;:!?)\]}>,%$@^&*'"\x60])`
 const authValueSource = String.raw`(?:"[^"]*"|'[^']*'|\x60[^\x60]*\x60|[^\s,;]+)`
 const authSchemePattern = new RegExp(
-  String.raw`\b(?:Bearer|Basic|Digest|Negotiate|Token|OAuth|NTLM|HOBA|Mutual|Custom|ApiKey|DPoP|AWS4-HMAC-SHA256|SCRAM-SHA-\d+)${authSchemeSeparatorSource}+${authValueSource}`,
+  String.raw`${authSchemeStartSource}(?:Bearer|Basic|Digest|Negotiate|Token|OAuth|NTLM|HOBA|Mutual|Custom|ApiKey|DPoP|AWS4-HMAC-SHA256|SCRAM-SHA-\d+)${authSchemeSeparatorSource}+?${authValueSource}`,
   'gi',
 )
 const shortSchemeAuthSchemePattern = new RegExp(
-  String.raw`\b(?=[A-Za-z0-9_-]*(?:[sS][cC][hH][eE][mM][eE]|[A-Z]))[A-Za-z][A-Za-z0-9_-]*${authSchemeSeparatorSource}+[A-Za-z][A-Za-z0-9_.\-_/+=~]{5,}(?=$|[\s,;:!?)\]}>,])`,
+  `${authSchemeStartSource}(?:(?=[A-Za-z0-9_-]*[sS][cC][hH][eE][mM][eE])[A-Za-z][A-Za-z0-9_-]*${schemeWordSeparatorSource}+?[A-Za-z]${schemeWordBareValueCharSource}*|(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z][A-Za-z0-9_-]*${authSchemeSeparatorSource}+?[A-Za-z]${authBareValueCharSource}{5,})${authSchemeValueEndSource}`,
   'g',
 )
 const brandedAuthSchemePattern = new RegExp(
-  String.raw`\b(?:(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z]{3,}[A-Za-z0-9]*|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)\s+${authValueSource}`,
+  String.raw`${authSchemeStartSource}(?:(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z]{3,}[A-Za-z0-9]*|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)\s+${authValueSource}`,
   'g',
 )
 const arbitraryAuthSchemePattern = new RegExp(
-  String.raw`\b[A-Za-z][A-Za-z0-9_-]*${authSchemeSeparatorSource}+(?:"[^"]*"|'[^']*'|\x60[^\x60]*\x60|(?:[^\s,;]*(?:${sensitiveStemSource})[^\s,;]*)|(?=[A-Za-z0-9_.+\-]*\d)(?![A-Za-z0-9_.+\-]*\d+\.\d+)[A-Za-z0-9_.+\-]{4,}|[A-Za-z][A-Za-z0-9_.\-_/+=~]{6,}(?=$|[\s,;:!?)\]}>,]))`,
+  String.raw`${authSchemeStartSource}[A-Za-z][A-Za-z0-9_-]*${authSchemeSeparatorSource}+?(?:"[^"]*"|'[^']*'|\x60[^\x60]*\x60|(?:[^\s,;]*(?:${sensitiveStemSource})[^\s,;]*)|(?=[A-Za-z0-9_.+\-]*\d)(?![A-Za-z0-9_.+\-]*\d+\.\d+)[A-Za-z0-9_.+\-]{4,}|[A-Za-z]${authBareValueCharSource}{6,})${authSchemeValueEndSource}`,
   'gi',
 )
 const mixedCaseAuthSchemePattern = new RegExp(
-  String.raw`\b[A-Za-z][A-Za-z0-9_-]*${authSchemeSeparatorSource}+(?=[^\s,;]*[a-z])(?=[^\s,;]*[A-Z][^\s,;]*[A-Z])[^\s,;]+`,
+  String.raw`${authSchemeStartSource}[A-Za-z][A-Za-z0-9_-]*${authSchemeSeparatorSource}+?(?=[^\s,;]*[a-z])(?=[^\s,;]*[A-Z][^\s,;]*[A-Z])[^\s,;]+`,
   'g',
 )
 const titleCaseAuthSchemePattern = new RegExp(
-  String.raw`\b[A-Z][A-Za-z0-9_-]{4,}${authSchemeSeparatorSource}+(?:[A-Za-z][A-Za-z0-9_.\-/_]{6,}(?![A-Za-z0-9_.\-/_])|(?:[a-z]{2,}\s+)+[a-z]{2,}(?=\s|$))`,
+  String.raw`${authSchemeStartSource}[A-Z][A-Za-z0-9_-]{4,}${authSchemeSeparatorSource}+?(?:[A-Za-z]${authBareValueCharSource}{6,}(?!${authBareValueCharSource})|(?:[a-z]{2,}\s+)+[a-z]{2,}(?=\s|$))`,
   'g',
 )
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
@@ -194,11 +213,11 @@ function sanitizeClientErrorField(value: string): string {
       .replace(fragmentPattern, redacted)
       .replace(emailPattern, redacted)
       .replace(authSchemePattern, redacted)
-      .replace(shortSchemeAuthSchemePattern, redacted)
       .replace(brandedAuthSchemePattern, redacted)
       .replace(titleCaseAuthSchemePattern, redacted)
-      .replace(arbitraryAuthSchemePattern, redacted)
       .replace(mixedCaseAuthSchemePattern, redacted)
+      .replace(shortSchemeAuthSchemePattern, redacted)
+      .replace(arbitraryAuthSchemePattern, redacted)
       .replace(assignmentPattern, redacted),
   ).slice(0, MAX_CLIENT_ERROR_MESSAGE_LENGTH)
 }
