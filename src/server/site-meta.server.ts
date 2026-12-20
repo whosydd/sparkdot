@@ -13,7 +13,7 @@ function normalizePublicBaseUrl(value: string | undefined): string | null {
     const url = new URL(trimmed)
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
     const path = url.pathname.replace(/\/+$/, '')
-    return `${url.origin}${path === '/' ? '' : path}`
+    return `${url.origin}${path}`
   } catch {
     return null
   }

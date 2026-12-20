@@ -36,7 +36,7 @@ async function getAsset(page: import('@playwright/test').Page, href: string) {
   const url = new URL(href, page.url())
   const response = await page.request.get(url.href)
   expect(response.status(), `GET ${url.pathname}`).toBe(200)
-  return { response, url, body: await response.body() }
+  return { response, body: await response.body() }
 }
 
 async function getFreePort(): Promise<number> {
@@ -235,9 +235,12 @@ test('links accessible brand icons, manifest icons and the default share image',
   expect(manifest.response.headers()['content-type']).toContain('json')
   const manifestJson = JSON.parse(manifest.body.toString('utf8')) as {
     name?: string
+    theme_color?: string
     icons?: Array<{ src: string; sizes: string; type?: string }>
   }
   expect(manifestJson.name).toContain('SparkDot')
+  expect(manifestJson.theme_color).toBe('#000000')
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#000000')
   const expectedIcons = [
     { src: '/icon-192x192.png', size: 192 },
     { src: '/icon-512x512.png', size: 512 },
