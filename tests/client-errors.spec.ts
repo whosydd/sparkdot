@@ -243,6 +243,16 @@ test('writes a structured client_error log only for valid client error reports',
     { ...validPayload, message: 'awsSecretAccessKey: awssecret123' },
     { ...validPayload, message: 'the `password` is backticksecret123' },
     { ...validPayload, message: '[token] is bracketsecret123' },
+    { ...validPayload, message: 'Authorization: Basic basicsecret123' },
+    { ...validPayload, message: '{"Authorization":"Basic jsonbasicsecret123"}' },
+    { ...validPayload, message: 'token1 is digitsecret123' },
+    { ...validPayload, message: 'refreshToken1 is refreshtoken1secret123' },
+    { ...validPayload, message: 'access_token_1 is accesstoken1secret123' },
+    { ...validPayload, message: 'pass is passsecret123' },
+    { ...validPayload, message: '*password* is starsecret123' },
+    { ...validPayload, message: '<password> is anglesecret123' },
+    { ...validPayload, message: 'token.value: dotvaluesecret123' },
+    { ...validPayload, message: 'password.value is dotvaluesecret123' },
     { ...validPayload, pathname: '/x?token=secret' },
     { ...validPayload, pathname: '/x#fragment' },
     { ...validPayload, pathname: '/user@example.com' },
@@ -349,5 +359,29 @@ test('builds a redacted, bounded client error payload', () => {
     'bracketsecret123',
   ]) {
     expect(naturalSerialized).not.toContain(sensitive)
+  }
+
+  const expandedPayload = buildClientErrorPayload({
+    message:
+      'Authorization: Basic basicsecret123 {"Authorization":"Basic jsonbasicsecret123"} token1 is digitsecret123 refreshToken1 is refreshtoken1secret123 access_token_1 is accesstoken1secret123 pass is passsecret123 *password* is starsecret123 <password> is anglesecret123 token.value: dotvaluesecret123 password.value is dotvaluesecret123',
+    pathname: '/',
+    at: '2026-01-02T03:04:05.000Z',
+    userAgent: 'Test UA',
+  })
+  const expandedSerialized = JSON.stringify(expandedPayload)
+  for (const sensitive of [
+    'basicsecret123',
+    'jsonbasicsecret123',
+    'digitsecret123',
+    'refreshToken1',
+    'refreshtoken1secret123',
+    'access_token_1',
+    'accesstoken1secret123',
+    'passsecret123',
+    'starsecret123',
+    'anglesecret123',
+    'dotvaluesecret123',
+  ]) {
+    expect(expandedSerialized).not.toContain(sensitive)
   }
 })

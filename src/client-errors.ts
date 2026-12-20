@@ -33,9 +33,9 @@ type ClientErrorReportInput = {
 const redacted = '[redacted]'
 const fragmentPattern = /[?#][^\s]*/g
 const emailPattern = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
-const bearerPattern = /\bBearer\s+[^\s,;]+/gi
+const authSchemePattern = /\b(?:Bearer|Basic)\s+[^\s,;]+/gi
 const sensitiveKeyPattern =
-  /\b(?:(?:[A-Za-z0-9_-]+[_\s-]*)?(?:passwords?|passwd|pwd|passphrase|tokens?|secrets?|keys?|cookies?|authorization|credentials?|sessions?|localstorage|sessionstorage)(?:[_\s-]*(?:id|values?|hash(?:es)?|name|tokens?|secrets?|keys?|cookies?))?)\b['"`\])}]*(?:\s*[:=]\s*|\s+(?:(?:(?:is|was|are|were)\s+(?:equal|set)\s+to|(?:equals?|equal)\s+to|is|was|are|were|equals?)\s+)?)['"`[({]*(?:Bearer\s+)?[^\s,;]+/gi
+  /\b(?:(?:[A-Za-z0-9_-]+[_\s-]*)?(?:passwords?|passwd|passphrase|passcode|pass|pwd|tokens?|secrets?|keys?|cookies?|authorization|credentials?|sessions?|localstorage|sessionstorage)(?:[_.\s-]*(?:id|values?|hash(?:es)?|name|tokens?|secrets?|keys?|cookies?))?[A-Za-z0-9_-]*)\b['"`\])}*<>]*(?:\s*[:=]\s*|\s+(?:(?:(?:is|was|are|were)\s+(?:equal|set)\s+to|(?:equals?|equal)\s+to|is|was|are|were|equals?)\s+)?)['"`[({*<]*(?:(?:Bearer|Basic)\s+)?[^\s,;]+/gi
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
 
 export function sanitizeClientErrorMessage(message: string): string {
@@ -43,7 +43,7 @@ export function sanitizeClientErrorMessage(message: string): string {
     .replace(fragmentPattern, redacted)
     .replace(emailPattern, redacted)
     .replace(sensitiveKeyPattern, redacted)
-    .replace(bearerPattern, redacted)
+    .replace(authSchemePattern, redacted)
     .replace(assignmentPattern, redacted)
     .slice(0, MAX_CLIENT_ERROR_MESSAGE_LENGTH)
 }
