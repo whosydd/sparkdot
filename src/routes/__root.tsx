@@ -1,11 +1,12 @@
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import appCss from '../styles.css?url'
 import figmaCss from '../figma-workspace.css?url'
 import featuredCarouselCss from '../featured-carousel.css?url'
 import mobileCatalogCss from '../mobile-catalog.css?url'
 import mobilePreviewCss from '../mobile-preview.css?url'
 import authCss from '../auth.css?url'
+import { installClientErrorReporting } from '../client-errors'
 import { NotFoundPage, RouteErrorPage } from '../route-status'
 import { getSession } from '../server/auth.functions'
 import { HOME_DESCRIPTION, HOME_TITLE } from '../site-meta'
@@ -43,6 +44,8 @@ export const Route = createRootRoute({
 })
 
 function RootDocument({ children }: { children: ReactNode }) {
+  useEffect(() => installClientErrorReporting(), [])
+
   return (
     <html lang="zh-CN">
       <head>

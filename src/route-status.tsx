@@ -1,5 +1,6 @@
-import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { Link, type ErrorComponentProps } from '@tanstack/react-router'
+import { useEffect, type ReactNode } from 'react'
+import { reportClientError } from './client-errors'
 import { SiteFooter, SiteHeader } from './site-chrome'
 
 export function StatusPage({
@@ -57,7 +58,11 @@ export function NotFoundPage() {
   )
 }
 
-export function RouteErrorPage() {
+export function RouteErrorPage({ error }: ErrorComponentProps) {
+  useEffect(() => {
+    reportClientError(error, 'route-error')
+  }, [error])
+
   return (
     <StatusPage
       role="alert"
