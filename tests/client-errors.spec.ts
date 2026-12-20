@@ -190,9 +190,9 @@ test('writes a structured client_error log only for valid client error reports',
 
   const builtPayload = buildClientErrorPayload({
     message: 'Failed for user@example.com password is hunter2 Bearer eyJ.token.sig',
-    pathname: '/submit?token=secret#frag',
+    pathname: '/user@example.com?token=secret#frag',
     at: '2026-01-02T03:04:05.000Z',
-    userAgent: 'Test UA',
+    userAgent: 'Test UA user@example.com password=hunter2',
   })
   const acceptedBuilt = await handleClientErrorRequest(
     new Request('http://localhost/api/client-errors', { method: 'POST', body: JSON.stringify(builtPayload) }),
@@ -203,6 +203,7 @@ test('writes a structured client_error log only for valid client error reports',
   expect(JSON.parse(lines[1])).toEqual({ event: 'client_error', ...builtPayload })
   expect(JSON.stringify(JSON.parse(lines[1]))).not.toContain('user@example.com')
   expect(JSON.stringify(JSON.parse(lines[1]))).not.toContain('hunter2')
+  expect(JSON.stringify(JSON.parse(lines[1]))).not.toContain('password')
 
   const malformed = await handleClientErrorRequest(
     new Request('http://localhost/api/client-errors', { method: 'POST', body: '{"message":' }),
@@ -219,12 +220,17 @@ test('writes a structured client_error log only for valid client error reports',
   const contractViolations = [
     { ...validPayload, message: 'user@example.com password=hunter2' },
     { ...validPayload, message: 'password is hunter2' },
+    { ...validPayload, message: 'access_token is abc123secret' },
+    { ...validPayload, message: 'session id is sesssecret123' },
+    { ...validPayload, message: 'api key is apikeysecret123' },
     { ...validPayload, pathname: '/x?token=secret' },
     { ...validPayload, pathname: '/x#fragment' },
+    { ...validPayload, pathname: '/user@example.com' },
     { ...validPayload, pathname: 'submit' },
     { ...validPayload, at: 'not-an-iso-date' },
     { ...validPayload, message: 'x'.repeat(501) },
     { ...validPayload, userAgent: 'a'.repeat(301) },
+    { ...validPayload, userAgent: 'user@example.com password=hunter2' },
   ]
   for (const payload of contractViolations) {
     const response = await handleClientErrorRequest(
@@ -267,7 +273,8 @@ test('builds a redacted, bounded client error payload', () => {
   }
 
   const naturalPayload = buildClientErrorPayload({
-    message: 'Failed: password is hunter2 token is abc123 Bearer eyJ.token.sig Authorization: Bearer second.token',
+    message:
+      'Failed: password is hunter2 token is abc123 Bearer eyJ.token.sig Authorization: Bearer second.token access_token is abc123secret session id is sesssecret123 api key is apikeysecret123',
     pathname: '/x?token=secret#frag',
     at: '2026-01-02T03:04:05.000Z',
     userAgent: 'Test UA',
@@ -282,6 +289,12 @@ test('builds a redacted, bounded client error payload', () => {
     'eyJ.token.sig',
     'Authorization',
     'second.token',
+    'access_token',
+    'abc123secret',
+    'session id',
+    'sesssecret123',
+    'api key',
+    'apikeysecret123',
   ]) {
     expect(naturalSerialized).not.toContain(sensitive)
   }

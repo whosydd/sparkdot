@@ -34,8 +34,8 @@ const redacted = '[redacted]'
 const fragmentPattern = /[?#][^\s]*/g
 const emailPattern = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
 const bearerPattern = /\bBearer\s+[^\s,;]+/gi
-const sensitiveWordPattern =
-  /\b(?:password|passwd|token|secret|cookie|authorization|api[_-]?key|session(?:id)?)\b(?:\s*[:=]\s*|\s+(?:(?:is|was|are|were|equals?)\s+)?)(?:Bearer\s+)?[^\s,;]+/gi
+const sensitiveKeyPattern =
+  /\b(?:password|passwd|pwd|passphrase|secret|token|access[_\s-]?token|refresh[_\s-]?token|id[_\s-]?token|auth[_\s-]?token|api[_\s-]?key|session(?:[_\s-]*id)?|cookie|authorization|credentials?|private[_\s-]?key|client[_\s-]?secret)\b(?:\s*[:=]\s*|\s+(?:(?:is|was|are|were|equals?|is\s+equal\s+to)\s+)?)(?:Bearer\s+)?[^\s,;]+/gi
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
 
 export function sanitizeClientErrorMessage(message: string): string {
@@ -43,7 +43,7 @@ export function sanitizeClientErrorMessage(message: string): string {
     .replace(fragmentPattern, redacted)
     .replace(emailPattern, redacted)
     .replace(bearerPattern, redacted)
-    .replace(sensitiveWordPattern, redacted)
+    .replace(sensitiveKeyPattern, redacted)
     .replace(assignmentPattern, redacted)
     .slice(0, MAX_CLIENT_ERROR_MESSAGE_LENGTH)
 }
@@ -57,9 +57,9 @@ export function buildClientErrorPayload(input: ClientErrorReportInput): ClientEr
 
   return {
     message: sanitizeClientErrorMessage(input.message),
-    pathname: normalizeClientErrorPathname(input.pathname),
+    pathname: sanitizeClientErrorMessage(normalizeClientErrorPathname(input.pathname)),
     at,
-    userAgent: input.userAgent.slice(0, MAX_CLIENT_ERROR_USER_AGENT_LENGTH),
+    userAgent: sanitizeClientErrorMessage(input.userAgent).slice(0, MAX_CLIENT_ERROR_USER_AGENT_LENGTH),
   }
 }
 

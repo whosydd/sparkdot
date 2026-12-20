@@ -28,8 +28,10 @@ function isClientErrorReport(value: unknown): value is ClientErrorReport {
   if (sanitizeClientErrorMessage(report.message) !== report.message) return false
   if (report.pathname !== normalizeClientErrorPathname(report.pathname)) return false
   if (!report.pathname.startsWith('/')) return false
+  if (sanitizeClientErrorMessage(report.pathname) !== report.pathname) return false
   if (!isIsoTimestamp(report.at)) return false
   if (report.userAgent.length > MAX_CLIENT_ERROR_USER_AGENT_LENGTH) return false
+  if (sanitizeClientErrorMessage(report.userAgent) !== report.userAgent) return false
   return true
 }
 
@@ -39,14 +41,7 @@ function badRequest(): Response {
 
 async function readBodyWithinLimit(request: Request): Promise<Uint8Array | null> {
   const reader = request.body?.getReader()
-  if (!reader) {
-    try {
-      const body = new Uint8Array(await request.arrayBuffer())
-      return body.byteLength <= MAX_CLIENT_ERROR_BODY_BYTES ? body : null
-    } catch {
-      return null
-    }
-  }
+  if (!reader) return null
 
   const chunks: Uint8Array[] = []
   let totalBytes = 0
