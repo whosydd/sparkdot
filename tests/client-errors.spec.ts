@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { buildClientErrorPayload, sanitizeClientErrorMessage } from '../src/client-errors'
+import {
+  buildClientErrorPayload,
+  sanitizeClientErrorMessage,
+  sanitizeClientErrorPathname,
+  sanitizeClientErrorUserAgent,
+} from '../src/client-errors'
 import { handleClientErrorRequest } from '../src/server/client-errors'
 
 type CapturedReport = {
@@ -449,6 +454,43 @@ test('writes a structured client_error log only for valid client error reports',
     { ...validPayload, message: 'x'.repeat(501) },
     { ...validPayload, userAgent: 'a'.repeat(301) },
     { ...validPayload, userAgent: 'user@example.com password=hunter2' },
+    { ...validPayload, message: 'scheme abcdef' },
+    { ...validPayload, message: 'Scheme abcdef' },
+    { ...validPayload, message: 'myScheme abcdef' },
+    { ...validPayload, message: 'scheme abcdefg,' },
+    { ...validPayload, message: 'scheme abcdefg;' },
+    { ...validPayload, message: 'scheme abcdefg)' },
+    { ...validPayload, message: 'scheme abcdefg!' },
+    { ...validPayload, message: 'scheme abcdefg:' },
+    { ...validPayload, message: 'scheme Abcdefg,' },
+    { ...validPayload, message: 'Scheme$abcdefghij' },
+    { ...validPayload, message: 'Scheme!abcdefghij' },
+    { ...validPayload, message: 'Scheme.abcdefghij' },
+    { ...validPayload, message: 'scheme,abcdefghij' },
+    { ...validPayload, message: 'scheme;abcdefghij' },
+    { ...validPayload, message: 'Bearer: abc' },
+    { ...validPayload, message: 'mymnemonicvalue' },
+    { ...validPayload, message: 'myplaintextvalue' },
+    { ...validPayload, message: 'myentropyvalue' },
+    { ...validPayload, message: 'myrecoverycodevalue' },
+    { ...validPayload, message: 'mysecuritycodevalue' },
+    { ...validPayload, message: 'recovery-code is plainvalue' },
+    { ...validPayload, message: 'security_code: plainvalue' },
+    { ...validPayload, message: '金钥: abcdefghij' },
+    { ...validPayload, message: '金鑰: abcdefghij' },
+    { ...validPayload, message: '安全码: abcdefghij' },
+    { ...validPayload, message: '認證碼: abcdefghij' },
+    { ...validPayload, message: '恢復碼: abcdefghij' },
+    { ...validPayload, message: '動態碼: abcdefghij' },
+    { ...validPayload, message: '{"金钥":"abcdefghij"}' },
+    { ...validPayload, message: '{"金鑰":"abcdefghij"}' },
+    { ...validPayload, message: '{"安全码":"abcdefghij"}' },
+    { ...validPayload, message: '{"認證碼":"abcdefghij"}' },
+    { ...validPayload, message: '{"恢復碼":"abcdefghij"}' },
+    { ...validPayload, message: '{"動態碼":"abcdefghij"}' },
+    { ...validPayload, pathname: '/scheme abcdef' },
+    { ...validPayload, userAgent: 'scheme abcdef' },
+    { ...validPayload, userAgent: '金钥: abcdefghij' },
   ]
   for (const payload of contractViolations) {
     const response = await handleClientErrorRequest(
@@ -760,6 +802,72 @@ test('builds a redacted, bounded client error payload', () => {
     ['助記詞: abcdefghij', 'abcdefghij'],
     ['私鑰: abcdefghij', 'abcdefghij'],
     ['{"密码":"abcdefghij"}', 'abcdefghij'],
+    ['scheme abcdef', 'abcdef'],
+    ['Scheme abcdef', 'abcdef'],
+    ['myScheme abcdef', 'abcdef'],
+    ['scheme abcdefg,', 'abcdefg'],
+    ['scheme abcdefg;', 'abcdefg'],
+    ['scheme abcdefg)', 'abcdefg'],
+    ['scheme abcdefg!', 'abcdefg'],
+    ['scheme abcdefg:', 'abcdefg'],
+    ['scheme Abcdefg,', 'Abcdefg'],
+    ['Scheme$abcdefghij', 'abcdefghij'],
+    ['Scheme!abcdefghij', 'abcdefghij'],
+    ['Scheme.abcdefghij', 'abcdefghij'],
+    ['scheme,abcdefghij', 'abcdefghij'],
+    ['scheme;abcdefghij', 'abcdefghij'],
+    ['scheme $ abcdefghij', 'abcdefghij'],
+    ['scheme: abcdef', 'abcdef'],
+    ['Bearer: abc', 'abc'],
+    ['Bearer=shortvalue', 'shortvalue'],
+    ['scheme abc+def', 'abc+def'],
+    ['mymnemonicvalue', 'mymnemonicvalue'],
+    ['myplaintextvalue', 'myplaintextvalue'],
+    ['myentropyvalue', 'myentropyvalue'],
+    ['myrecoverycodevalue', 'myrecoverycodevalue'],
+    ['mysecuritycodevalue', 'mysecuritycodevalue'],
+    ['myRecoveryCode', 'RecoveryCode'],
+    ['my-recovery-code', 'recovery-code'],
+    ['my_mnemonic_value', 'mnemonic'],
+    ['recovery-code is plainvalue', 'plainvalue'],
+    ['recovery_code: hunter2secret', 'hunter2secret'],
+    ['security-code is plainvalue', 'plainvalue'],
+    ['security_code: hunter2secret', 'hunter2secret'],
+    ['plain-text is plainvalue', 'plainvalue'],
+    ['access_code is plainvalue', 'plainvalue'],
+    ['verification-code is plainvalue', 'plainvalue'],
+    ['金钥: abcdefghij', 'abcdefghij'],
+    ['金鑰: abcdefghij', 'abcdefghij'],
+    ['安全码: abcdefghij', 'abcdefghij'],
+    ['安全碼: abcdefghij', 'abcdefghij'],
+    ['認證碼: abcdefghij', 'abcdefghij'],
+    ['认证码: abcdefghij', 'abcdefghij'],
+    ['恢復碼: abcdefghij', 'abcdefghij'],
+    ['恢复码: abcdefghij', 'abcdefghij'],
+    ['動態碼: abcdefghij', 'abcdefghij'],
+    ['动态码: abcdefghij', 'abcdefghij'],
+    ['{"金钥":"abcdefghij"}', 'abcdefghij'],
+    ['{"金鑰":"abcdefghij"}', 'abcdefghij'],
+    ['{"安全码":"abcdefghij"}', 'abcdefghij'],
+    ['{"安全碼":"abcdefghij"}', 'abcdefghij'],
+    ['{"認證碼":"abcdefghij"}', 'abcdefghij'],
+    ['{"认证码":"abcdefghij"}', 'abcdefghij'],
+    ['{"恢復碼":"abcdefghij"}', 'abcdefghij'],
+    ['{"恢复码":"abcdefghij"}', 'abcdefghij'],
+    ['{"動態碼":"abcdefghij"}', 'abcdefghij'],
+    ['{"动态码":"abcdefghij"}', 'abcdefghij'],
+    ['金钥$ abcdefghij', 'abcdefghij'],
+    ['金钥 => abcdefghij', 'abcdefghij'],
+    ['[金钥], abcdefghij', 'abcdefghij'],
+    ['我的安全码是abcdefghij', 'abcdefghij'],
+    ['user-password: hunter2secret', 'hunter2secret'],
+    ['{"myPassword":"hunter2secret"}', 'hunter2secret'],
+    ['`api_token` = hunter2secret', 'hunter2secret'],
+    ['password $ hunter2secret', 'hunter2secret'],
+    ['password!hunter2secret', 'hunter2secret'],
+    ['password.hunter2secret', 'hunter2secret'],
+    ['password, hunter2secret', 'hunter2secret'],
+    ['password; hunter2secret', 'hunter2secret'],
   ] as const
   for (const [message, sensitive] of edgeCases) {
     const serializedEdge = JSON.stringify(
@@ -785,5 +893,46 @@ test('builds a redacted, bounded client error payload', () => {
     expect(JSON.stringify(fieldPayload)).not.toContain(userAgent)
     const sanitizedOnce = sanitizeClientErrorMessage(userAgent)
     expect(sanitizeClientErrorMessage(sanitizedOnce)).toBe(sanitizedOnce)
+  }
+})
+
+test('sanitizes message, pathname, and userAgent with the same field rules', () => {
+  const sensitiveValues = [
+    'scheme abcdef',
+    'Scheme$abcdefghij',
+    'myRecoveryCodeValue',
+    'my-mnemonic-value',
+    '金钥: abcdefghij',
+    '{"金鑰":"abcdefghij"}',
+    'password$ hunter2secret',
+  ]
+
+  for (const value of sensitiveValues) {
+    const payload = buildClientErrorPayload({
+      message: value,
+      pathname: `/${value}`,
+      at: '2026-01-02T03:04:05.000Z',
+      userAgent: value,
+    })
+    expect(payload.message, value).toBe(sanitizeClientErrorMessage(value))
+    expect(payload.pathname, value).toBe(sanitizeClientErrorPathname(`/${value}`))
+    expect(payload.userAgent, value).toBe(sanitizeClientErrorUserAgent(value))
+    expect(payload.userAgent, value).toBe(sanitizeClientErrorMessage(value))
+    expect(payload.message, value).not.toContain('abcdefghij')
+    expect(payload.pathname, value).not.toContain('abcdefghij')
+    expect(payload.userAgent, value).not.toContain('hunter2secret')
+  }
+})
+
+test('leaves non-sensitive error text unchanged', () => {
+  for (const text of [
+    '页面加载失败',
+    '网络请求失败，请稍后重试',
+    'Rejected for',
+    'TestAgent/1.0',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+    'The page failed to render',
+  ]) {
+    expect(sanitizeClientErrorMessage(text), text).toBe(text)
   }
 })

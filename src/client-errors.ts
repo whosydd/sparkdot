@@ -40,8 +40,12 @@ const chineseStemSource = [
   '令牌',
   '验证码',
   '驗證碼',
+  '认证码',
+  '認證碼',
   '密钥',
   '密鑰',
+  '金钥',
+  '金鑰',
   '私钥',
   '私鑰',
   '凭证',
@@ -50,8 +54,14 @@ const chineseStemSource = [
   '憑據',
   '授权码',
   '授權碼',
+  '安全码',
+  '安全碼',
   '助记词',
   '助記詞',
+  '恢复码',
+  '恢復碼',
+  '动态码',
+  '動態碼',
   '会话',
   '會話',
 ].join('|')
@@ -102,31 +112,48 @@ const sensitiveStemSource = [
   'assertion',
   'digest',
   'pepper',
-  'accesscode',
-  'verificationcode',
+  'access[_\\s.-]*code',
+  'verification[_\\s.-]*code',
+  'recovery[_\\s.-]*code',
+  'security[_\\s.-]*code',
+  'mnemonic',
+  'plain[_\\s.-]*text',
+  'entropy',
   'local[_\\s-]*storage',
   'session[_\\s-]*storage',
   chineseStemSource,
 ].join('|')
 const sensitiveStemPattern = new RegExp(sensitiveStemSource, 'i')
 const quotedValueSource = '(?:"[^"]*"|\'[^\']*\'|`[^`]*`|[^\\s,;]+(?:\\s+[^\\s,;]+)*)'
-const sensitiveKeyPattern = new RegExp(
-  String.raw`\b(?:[A-Za-z0-9_-]+[_\s-]*)?(?:${sensitiveStemSource})[^\s:=;,|-]*(?:\s*(?:(?:[:=]|={1,2}>|-+>)\s*)+|\s*[;,|-]+\s*|\s+(?:(?:(?:is|was|are|were)\s+(?:equal|set)\s+to|(?:equals?|equal)\s+to|is|was|are|were|equals?)\s+)?)` +
-    quotedValueSource,
+const labelSeparatorSource = String.raw`[\s:=：|,;，；、$!\.\-~+%*@/\\?#&^()\[\]{}<>！？]`
+const credentialLabelPattern = new RegExp(
+  String.raw`(?:\b[A-Za-z0-9_-]+[_\s-]*)?(?:${sensitiveStemSource})[^\s:=;,|$-]*${labelSeparatorSource}+${quotedValueSource}`,
   'gi',
 )
-const authSchemePattern =
-  /\b(?:Bearer|Basic|Digest|Negotiate|Token|OAuth|NTLM|HOBA|Mutual|Custom|ApiKey|DPoP|AWS4-HMAC-SHA256|SCRAM-SHA-\d+)\s+(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+)/gi
-const brandedAuthSchemePattern =
-  /\b(?:(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z]{3,}[A-Za-z0-9]*|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)\s+(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+)/g
-const arbitraryAuthSchemePattern =
-  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>@_\x2f~+%*(<-]+(?:(?:"[^"]*"|'[^']*'|`[^`]*`)|(?:[^\s,;]*(?:secret|token|tkn|pass|key|cookie|cred|session|auth|jwt|otp|pin|nonce|sig|refresh|2fa|saml|salt|hash|psk|seed|ticket|assertion|digest|pepper|accesscode|verificationcode)[^\s,;]*)|(?=[^\s,;]*\d)(?![^\s,;]*\d+\.\d+)[^\s,;]+|[A-Za-z][A-Za-z0-9_.-]{6,}(?=\s|$))/gi
-const mixedCaseAuthSchemePattern =
-  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>@_\x2f~+%*(<-]+(?=[^\s,;]*[a-z])(?=[^\s,;]*[A-Z][^\s,;]*[A-Z])[^\s,;]+/g
-const titleCaseAuthSchemePattern =
-  /\b[A-Z][A-Za-z0-9_-]{4,}[\s:=|>@_\x2f~+%*(<-]+(?:[A-Za-z][A-Za-z0-9_.-]{6,}(?![\w.-])|(?:[a-z]{2,}\s+)+[a-z]{2,}(?=\s|$))/g
-const chineseSensitiveLabelPattern = new RegExp(
-  `(?:${chineseStemSource})['"\\x60\\]\\)}】》]*[\\s:：=,;]*(?:是[\\s:：=,;]*)?(?:"[^"]*"|'[^']*'|\\x60[^\\x60]*\\x60|[^\\s,;]+(?:\\s+[^\\s,;]+)*)`,
+const authSchemeSeparatorSource = String.raw`[\s:=|>@_/~+%*(<$!.,;?&#^\x5c-]`
+const authValueSource = String.raw`(?:"[^"]*"|'[^']*'|\x60[^\x60]*\x60|[^\s,;]+)`
+const authSchemePattern = new RegExp(
+  String.raw`\b(?:Bearer|Basic|Digest|Negotiate|Token|OAuth|NTLM|HOBA|Mutual|Custom|ApiKey|DPoP|AWS4-HMAC-SHA256|SCRAM-SHA-\d+)${authSchemeSeparatorSource}+${authValueSource}`,
+  'gi',
+)
+const shortSchemeAuthSchemePattern = new RegExp(
+  String.raw`\b(?=[A-Za-z0-9_-]*(?:[sS][cC][hH][eE][mM][eE]|[A-Z]))[A-Za-z][A-Za-z0-9_-]*${authSchemeSeparatorSource}+[A-Za-z][A-Za-z0-9_.\-_/+=~]{5,}(?=$|[\s,;:!?)\]}>,])`,
+  'g',
+)
+const brandedAuthSchemePattern = new RegExp(
+  String.raw`\b(?:(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z]{3,}[A-Za-z0-9]*|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)\s+${authValueSource}`,
+  'g',
+)
+const arbitraryAuthSchemePattern = new RegExp(
+  String.raw`\b[A-Za-z][A-Za-z0-9_-]*${authSchemeSeparatorSource}+(?:"[^"]*"|'[^']*'|\x60[^\x60]*\x60|(?:[^\s,;]*(?:${sensitiveStemSource})[^\s,;]*)|(?=[A-Za-z0-9_.+\-]*\d)(?![A-Za-z0-9_.+\-]*\d+\.\d+)[A-Za-z0-9_.+\-]{4,}|[A-Za-z][A-Za-z0-9_.\-_/+=~]{6,}(?=$|[\s,;:!?)\]}>,]))`,
+  'gi',
+)
+const mixedCaseAuthSchemePattern = new RegExp(
+  String.raw`\b[A-Za-z][A-Za-z0-9_-]*${authSchemeSeparatorSource}+(?=[^\s,;]*[a-z])(?=[^\s,;]*[A-Z][^\s,;]*[A-Z])[^\s,;]+`,
+  'g',
+)
+const titleCaseAuthSchemePattern = new RegExp(
+  String.raw`\b[A-Z][A-Za-z0-9_-]{4,}${authSchemeSeparatorSource}+(?:[A-Za-z][A-Za-z0-9_.\-/_]{6,}(?![A-Za-z0-9_.\-/_])|(?:[a-z]{2,}\s+)+[a-z]{2,}(?=\s|$))`,
   'g',
 )
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
@@ -160,14 +187,14 @@ function redactSensitiveTokens(value: string): string {
   return value.replace(/[^\s,;]+/g, (token) => (token === redacted || !hasSensitiveStem(token) ? token : redacted))
 }
 
-function sanitizeClientErrorValue(value: string): string {
+function sanitizeClientErrorField(value: string): string {
   return redactSensitiveTokens(
     value
-      .replace(sensitiveKeyPattern, redacted)
-      .replace(chineseSensitiveLabelPattern, redacted)
+      .replace(credentialLabelPattern, redacted)
       .replace(fragmentPattern, redacted)
       .replace(emailPattern, redacted)
       .replace(authSchemePattern, redacted)
+      .replace(shortSchemeAuthSchemePattern, redacted)
       .replace(brandedAuthSchemePattern, redacted)
       .replace(titleCaseAuthSchemePattern, redacted)
       .replace(arbitraryAuthSchemePattern, redacted)
@@ -177,11 +204,19 @@ function sanitizeClientErrorValue(value: string): string {
 }
 
 export function sanitizeClientErrorMessage(message: string): string {
-  return sanitizeClientErrorValue(message)
+  return sanitizeClientErrorField(message)
 }
 
-export function normalizeClientErrorPathname(pathname: string): string {
+function normalizeClientErrorPathname(pathname: string): string {
   return pathname.split(/[?#]/, 1)[0] || '/'
+}
+
+export function sanitizeClientErrorPathname(pathname: string): string {
+  return sanitizeClientErrorField(normalizeClientErrorPathname(pathname))
+}
+
+export function sanitizeClientErrorUserAgent(userAgent: string): string {
+  return sanitizeClientErrorMessage(userAgent).slice(0, MAX_CLIENT_ERROR_USER_AGENT_LENGTH)
 }
 
 export function buildClientErrorPayload(input: ClientErrorReportInput): ClientErrorReport {
@@ -189,9 +224,9 @@ export function buildClientErrorPayload(input: ClientErrorReportInput): ClientEr
 
   return {
     message: sanitizeClientErrorMessage(input.message),
-    pathname: sanitizeClientErrorMessage(normalizeClientErrorPathname(input.pathname)),
+    pathname: sanitizeClientErrorPathname(input.pathname),
     at,
-    userAgent: sanitizeClientErrorMessage(input.userAgent).slice(0, MAX_CLIENT_ERROR_USER_AGENT_LENGTH),
+    userAgent: sanitizeClientErrorUserAgent(input.userAgent),
   }
 }
 
