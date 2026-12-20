@@ -1,4 +1,4 @@
-import { type CategoryTone, getCategoryMetadata } from './category-metadata'
+import { type CategoryIconName, type CategoryTone, resolveCategoryMetadata } from './category-metadata'
 import type { Site } from './site'
 
 export type SearchState = {
@@ -18,6 +18,7 @@ export type CategoryFacet = {
   count: number
   purpose: string
   tone: CategoryTone
+  icon: CategoryIconName
   share: number
   relativeSize: number
 }
@@ -57,12 +58,13 @@ export const buildCategoryFacets = (sites: Site[]): CategoryFacet[] => {
   }
   const largestCategory = Math.max(...counts.values())
   return [...counts.entries()].map(([name, count]) => {
-    const metadata = getCategoryMetadata(name)
+    const metadata = resolveCategoryMetadata(name)
     return {
       name,
       count,
       purpose: metadata.purpose,
       tone: metadata.tone,
+      icon: metadata.icon,
       share: Math.round((count / sites.length) * 100),
       relativeSize: Math.max(5, (count / largestCategory) * 100),
     }

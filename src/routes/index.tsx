@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
-import { getCategoryMetadata } from '../catalog/category-metadata'
+import { ALL_CATEGORY, getCategoryMetadata } from '../catalog/category-metadata'
 import { FeaturedCarousel } from '../catalog/featured-carousel'
 import { validateSearch } from '../catalog/filters'
 import { ArrowDownIcon, CategoryIcon, ChevronIcon, CloseIcon, SearchIcon } from '../catalog/icons'
@@ -120,6 +120,7 @@ function LibraryCatalog({ sites }: { sites: Site[] }) {
     else if ((!isMobileViewport || !showAllTags) && dialog.open) dialog.close()
   }, [isMobileViewport, showAllTags])
 
+  const allCategoryMetadata = getCategoryMetadata(ALL_CATEGORY)
   const tagsExpanded = showAllTags
   const renderTagOptions = () =>
     tagOptions.map(({ tag, count }) => (
@@ -144,11 +145,11 @@ function LibraryCatalog({ sites }: { sites: Site[] }) {
         onClick={() => updateSearch({ category: undefined })}
       >
         <span className="category-map-icon">
-          <CategoryIcon category="全部资源" />
+          <CategoryIcon icon={allCategoryMetadata.icon} />
         </span>
         <span className="category-map-copy">
-          <span className="category-map-name">全部资源</span>
-          <span className="category-map-purpose">{getCategoryMetadata('全部资源').purpose}</span>
+          <span className="category-map-name">{ALL_CATEGORY}</span>
+          <span className="category-map-purpose">{allCategoryMetadata.purpose}</span>
         </span>
         <span className="category-map-count">{sites.length}</span>
       </button>
@@ -161,7 +162,7 @@ function LibraryCatalog({ sites }: { sites: Site[] }) {
           onClick={() => updateSearch({ category: activeCategory === category.name ? undefined : category.name })}
         >
           <span className="category-map-icon">
-            <CategoryIcon category={category.name} />
+            <CategoryIcon icon={category.icon} />
           </span>
           <span className="category-map-copy">
             <span className="category-map-name">{category.name}</span>
@@ -361,7 +362,7 @@ function LibraryCatalog({ sites }: { sites: Site[] }) {
               <div className="results-toolbar" role="status" aria-label="资源筛选结果">
                 <p>
                   <span className="canvas-view-dot" />
-                  {hasFilters ? '筛选结果' : '全部资源'} <strong>{filteredSites.length}</strong>
+                  {hasFilters ? '筛选结果' : ALL_CATEGORY} <strong>{filteredSites.length}</strong>
                 </p>
                 {hasFilters && (
                   <button className="reset-button" type="button" onClick={clearFilters}>

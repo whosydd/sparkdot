@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { getCategoryMetadata } from '../src/catalog/category-metadata'
+import { ALL_CATEGORY, getCategoryMetadata, resolveCategoryMetadata } from '../src/catalog/category-metadata'
 import { buildCategoryFacets, buildTagFacets, filterCatalogSites, validateSearch } from '../src/catalog/filters'
 import type { Site } from '../src/catalog/site'
 
@@ -49,26 +49,26 @@ const sampleSites: Site[] = [
 test('resolves metadata for every catalog category and falls back safely for unknown categories', () => {
   const categories = new Set(sites.map((site) => site.category))
   for (const category of categories) {
-    const metadata = getCategoryMetadata(category)
+    const metadata = resolveCategoryMetadata(category)
     expect(metadata.purpose).not.toBe('浏览相关设计与开发资源')
     expect(metadata.tone).toBeGreaterThanOrEqual(0)
     expect(metadata.tone).toBeLessThanOrEqual(5)
     expect(metadata.icon).not.toBe('all')
   }
 
-  expect(getCategoryMetadata('全部资源')).toEqual({
+  expect(getCategoryMetadata(ALL_CATEGORY)).toEqual({
     purpose: '完整浏览所有设计与开发站点',
     tone: 0,
     icon: 'all',
     scene: 'components',
   })
-  expect(getCategoryMetadata('未配置分类')).toEqual({
+  expect(resolveCategoryMetadata('未配置分类')).toEqual({
     purpose: '浏览相关设计与开发资源',
     tone: 0,
     icon: 'all',
     scene: 'components',
   })
-  expect(getCategoryMetadata('toString')).toEqual(getCategoryMetadata('未配置分类'))
+  expect(resolveCategoryMetadata('toString')).toEqual(resolveCategoryMetadata('未配置分类'))
 })
 
 test('keeps search, category, and tag filter semantics across URL state and facets', () => {

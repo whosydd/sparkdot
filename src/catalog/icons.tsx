@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { type CategoryIconName, getCategoryMetadata } from './category-metadata'
+import type { CategoryIconName } from './category-metadata'
 
 export function EyeIcon() {
   return (
@@ -100,8 +100,7 @@ const categoryIconDrawings: Record<CategoryIconName, ReactNode> = {
   ),
 }
 
-export function CategoryIcon({ category }: { category: string }) {
-  const { icon } = getCategoryMetadata(category)
+export function CategoryIcon({ icon }: { icon: CategoryIconName }) {
   return (
     <svg
       viewBox="0 0 32 32"

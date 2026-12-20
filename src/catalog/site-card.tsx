@@ -1,11 +1,11 @@
 import { SparkIcon } from '../auth/brand-lockup'
-import { getCategoryMetadata } from './category-metadata'
+import { resolveCategoryMetadata } from './category-metadata'
 import { ArrowUpRightIcon, CategoryIcon } from './icons'
 import type { Site } from './site'
 import { SitePreview } from './site-preview'
 
 export function SiteCard({ site, onPreview }: { site: Site; onPreview: () => void }) {
-  const { tone } = getCategoryMetadata(site.category)
+  const { tone, icon } = resolveCategoryMetadata(site.category)
   return (
     <article className={`site-card tone-${tone}`}>
       <SitePreview site={site} onPreview={onPreview} />
@@ -19,7 +19,7 @@ export function SiteCard({ site, onPreview }: { site: Site; onPreview: () => voi
       </div>
       <div className="site-identity">
         <span className="site-category-icon" aria-hidden="true">
-          <CategoryIcon category={site.category} />
+          <CategoryIcon icon={icon} />
         </span>
         <div className="site-title-wrap">
           <h3>{site.name}</h3>

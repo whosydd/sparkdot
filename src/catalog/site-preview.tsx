@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { getCategoryMetadata } from './category-metadata'
+import { resolveCategoryMetadata } from './category-metadata'
 import { CategoryPreviewScene } from './category-preview-scenes'
 import { EyeIcon } from './icons'
 import type { Site } from './site'
@@ -14,7 +14,7 @@ export function SitePreview({ site, onPreview }: { site: Site; onPreview: () => 
   }, [])
 
   const variation = [...site.id].reduce((total, char) => total + char.charCodeAt(0), 0) % 3
-  const scene = getCategoryMetadata(site.category).scene
+  const scene = resolveCategoryMetadata(site.category).scene
   const screenshotUrl = `https://image.thum.io/get/width/700/crop/600/noanimate/${site.url}`
 
   return (

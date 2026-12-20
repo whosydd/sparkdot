@@ -1,6 +1,6 @@
 import type { KeyboardEvent, TouchEvent } from 'react'
 import { useMemo, useRef, useState } from 'react'
-import { getCategoryMetadata } from './category-metadata'
+import { resolveCategoryMetadata } from './category-metadata'
 import { ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon } from './icons'
 import type { Site } from './site'
 import { SitePreview } from './site-preview'
@@ -35,7 +35,7 @@ export function FeaturedCarousel({ sites, onPreview }: { sites: Site[]; onPrevie
   const [activeIndex, setActiveIndex] = useState(0)
   const touchStart = useRef<{ x: number; y: number } | null>(null)
   const activeResource = featuredSites[activeIndex]
-  const categoryTone = getCategoryMetadata(activeResource.site.category).tone
+  const categoryTone = resolveCategoryMetadata(activeResource.site.category).tone
 
   const showResource = (index: number) => {
     setActiveIndex((index + featuredSites.length) % featuredSites.length)

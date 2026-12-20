@@ -34,8 +34,10 @@ export type CategoryMetadata = {
   scene: CategoryScene
 }
 
-const categoryMetadata: Record<string, CategoryMetadata> = {
-  全部资源: {
+export const ALL_CATEGORY = '全部资源' as const
+
+const categoryMetadata = {
+  [ALL_CATEGORY]: {
     purpose: '完整浏览所有设计与开发站点',
     tone: 0,
     icon: 'all',
@@ -107,7 +109,9 @@ const categoryMetadata: Record<string, CategoryMetadata> = {
     icon: 'prompt',
     scene: 'prompt',
   },
-}
+} as const satisfies Record<string, CategoryMetadata>
+
+export type CategoryName = keyof typeof categoryMetadata
 
 const fallbackCategoryMetadata: CategoryMetadata = {
   purpose: '浏览相关设计与开发资源',
@@ -116,6 +120,12 @@ const fallbackCategoryMetadata: CategoryMetadata = {
   scene: 'components',
 }
 
-export function getCategoryMetadata(category: string): CategoryMetadata {
-  return Object.hasOwn(categoryMetadata, category) ? categoryMetadata[category] : fallbackCategoryMetadata
+export function getCategoryMetadata(category: CategoryName): CategoryMetadata {
+  return categoryMetadata[category]
+}
+
+export function resolveCategoryMetadata(category: string): CategoryMetadata {
+  return Object.hasOwn(categoryMetadata, category)
+    ? categoryMetadata[category as CategoryName]
+    : fallbackCategoryMetadata
 }
