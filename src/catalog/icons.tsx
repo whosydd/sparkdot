@@ -41,7 +41,7 @@ const categoryIconDrawings: Record<CategoryIconName, ReactNode> = {
       <path d="m17 5 4-3m0 0v4m0-4h-4" />
     </>
   ),
-  palette: (
+  colors: (
     <>
       <circle cx="9" cy="10" r="5" />
       <circle cx="21" cy="10" r="5" />

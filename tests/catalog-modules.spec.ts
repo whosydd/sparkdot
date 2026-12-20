@@ -56,6 +56,12 @@ test('resolves metadata for every catalog category and falls back safely for unk
     expect(metadata.icon).not.toBe('all')
   }
 
+  expect(getCategoryMetadata('全部资源')).toEqual({
+    purpose: '完整浏览所有设计与开发站点',
+    tone: 0,
+    icon: 'all',
+    scene: 'components',
+  })
   expect(getCategoryMetadata('未配置分类')).toEqual({
     purpose: '浏览相关设计与开发资源',
     tone: 0,

@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
+import { getCategoryMetadata } from '../catalog/category-metadata'
 import { FeaturedCarousel } from '../catalog/featured-carousel'
 import { validateSearch } from '../catalog/filters'
 import { ArrowDownIcon, CategoryIcon, ChevronIcon, CloseIcon, SearchIcon } from '../catalog/icons'
@@ -147,7 +148,7 @@ function LibraryCatalog({ sites }: { sites: Site[] }) {
         </span>
         <span className="category-map-copy">
           <span className="category-map-name">全部资源</span>
-          <span className="category-map-purpose">完整浏览所有设计与开发站点</span>
+          <span className="category-map-purpose">{getCategoryMetadata('全部资源').purpose}</span>
         </span>
         <span className="category-map-count">{sites.length}</span>
       </button>

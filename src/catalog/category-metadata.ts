@@ -3,7 +3,7 @@ export type CategoryIconName =
   | 'components'
   | 'ai'
   | 'motion'
-  | 'palette'
+  | 'colors'
   | 'type'
   | 'gallery'
   | 'texture'
@@ -35,6 +35,12 @@ export type CategoryMetadata = {
 }
 
 const categoryMetadata: Record<string, CategoryMetadata> = {
+  全部资源: {
+    purpose: '完整浏览所有设计与开发站点',
+    tone: 0,
+    icon: 'all',
+    scene: 'components',
+  },
   组件与区块: {
     purpose: '找可复用的界面组件与页面区块',
     tone: 0,
@@ -56,7 +62,7 @@ const categoryMetadata: Record<string, CategoryMetadata> = {
   配色: {
     purpose: '挑选色板，快速建立视觉基调',
     tone: 3,
-    icon: 'palette',
+    icon: 'colors',
     scene: 'colors',
   },
   字体与排版: {

@@ -2,7 +2,7 @@ import type { ComponentType } from 'react'
 import type { CategoryScene } from './category-metadata'
 
 export function CategoryPreviewScene({ scene }: { scene: CategoryScene }) {
-  const Scene = previewScenes[scene] ?? ComponentsScene
+  const Scene = previewScenes[scene]
   return <Scene />
 }
 
