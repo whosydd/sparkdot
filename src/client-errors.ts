@@ -59,29 +59,8 @@ function stripQueryAndHash(pathname: string): string {
   return fragmentIndex === -1 ? pathname : pathname.slice(0, fragmentIndex)
 }
 
-function hasSuspiciousPathSegment(pathname: string): boolean {
-  if (!pathname.startsWith('/') || pathname.includes('\\') || pathname.includes('//')) return true
-  return pathname.split('/').some((segment) => {
-    if (!segment) return false
-    if (segment === '.' || segment === '..') return true
-    let decoded: string
-    try {
-      decoded = decodeURIComponent(segment)
-    } catch {
-      return true
-    }
-    if (decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\')) return true
-    for (const char of decoded) {
-      const code = char.charCodeAt(0)
-      if (code <= 0x1f || code === 0x7f) return true
-    }
-    return false
-  })
-}
-
 function mapClientErrorPathname(pathname: string): ClientErrorPathname {
   const normalized = stripQueryAndHash(pathname)
-  if (hasSuspiciousPathSegment(normalized)) return UNKNOWN_PATHNAME
   return (CLIENT_ERROR_PATHNAMES as readonly string[]).includes(normalized)
     ? (normalized as ClientErrorPathname)
     : UNKNOWN_PATHNAME
