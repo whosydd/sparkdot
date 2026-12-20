@@ -35,7 +35,7 @@ const fragmentPattern = /[?#][^\s]*/g
 const emailPattern = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
 const bearerPattern = /\bBearer\s+[^\s,;]+/gi
 const sensitiveKeyPattern =
-  /\b(?:(?:access|refresh|id|auth|authorization|session|api|secret|private|client|public|signing|encryption|csrf|xsrf|webhook|database|db|bearer|passwords?|passwd|pwd|passphrase|tokens?|secrets?|keys?|cookies?|credentials?|sessions?)[_\s-]*)?(?:passwords?|passwd|pwd|passphrase|tokens?|secrets?|keys?|cookies?|authorization|credentials?|sessions?|localstorage|sessionstorage)(?:[_\s-]*(?:id|values?|hash(?:es)?|name|tokens?|secrets?|keys?|cookies?))?\b['"]?(?:\s*[:=]\s*|\s+(?:(?:(?:is|was|are|were)\s+(?:equal|set)\s+to|(?:equals?|equal)\s+to|is|was|are|were|equals?)\s+)?)(?:Bearer\s+)?[^\s,;]+/gi
+  /\b(?:(?:[A-Za-z0-9_-]+[_\s-]*)?(?:passwords?|passwd|pwd|passphrase|tokens?|secrets?|keys?|cookies?|authorization|credentials?|sessions?|localstorage|sessionstorage)(?:[_\s-]*(?:id|values?|hash(?:es)?|name|tokens?|secrets?|keys?|cookies?))?)\b['"`\])}]*(?:\s*[:=]\s*|\s+(?:(?:(?:is|was|are|were)\s+(?:equal|set)\s+to|(?:equals?|equal)\s+to|is|was|are|were|equals?)\s+)?)['"`[({]*(?:Bearer\s+)?[^\s,;]+/gi
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
 
 export function sanitizeClientErrorMessage(message: string): string {

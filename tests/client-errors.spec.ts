@@ -236,6 +236,13 @@ test('writes a structured client_error log only for valid client error reports',
     { ...validPayload, message: '{"token":"jsontoken123"}' },
     { ...validPayload, message: '{"password": "hunter2secret"}' },
     { ...validPayload, message: 'the "password" is hunter2secret' },
+    { ...validPayload, message: '{"Authorization":"Bearer quotedbearervalue123"}' },
+    { ...validPayload, message: 'githubToken is ghp_secret123' },
+    { ...validPayload, message: 'userPassword is userpwsecret1' },
+    { ...validPayload, message: '{"user_password": "userpwsecret2"}' },
+    { ...validPayload, message: 'awsSecretAccessKey: awssecret123' },
+    { ...validPayload, message: 'the `password` is backticksecret123' },
+    { ...validPayload, message: '[token] is bracketsecret123' },
     { ...validPayload, pathname: '/x?token=secret' },
     { ...validPayload, pathname: '/x#fragment' },
     { ...validPayload, pathname: '/user@example.com' },
@@ -287,7 +294,7 @@ test('builds a redacted, bounded client error payload', () => {
 
   const naturalPayload = buildClientErrorPayload({
     message:
-      'Failed: password is hunter2 token is abc123 Bearer eyJ.token.sig Authorization: Bearer second.token access_token is abc123secret session id is sesssecret123 session token is sesssecret123 api key is apikeysecret123 secret key is secretkey12345 access key is accesskey12345 bearer token is bearervalue123 authorization token is authzvalue123 accessToken is accesstokenvalue123 sessionToken is sessiontokenvalue456 token value is tokenvalue123 password hash is passwordhashvalue123 localStorage value is storagevalue123 {"token":"jsontoken123"} {"password": "hunter2secret"} the "password" is hunter2secret',
+      'Failed: password is hunter2 token is abc123 Bearer eyJ.token.sig Authorization: Bearer second.token access_token is abc123secret session id is sesssecret123 session token is sesssecret123 api key is apikeysecret123 secret key is secretkey12345 access key is accesskey12345 bearer token is bearervalue123 authorization token is authzvalue123 accessToken is accesstokenvalue123 sessionToken is sessiontokenvalue456 token value is tokenvalue123 password hash is passwordhashvalue123 localStorage value is storagevalue123 {"token":"jsontoken123"} {"password": "hunter2secret"} the "password" is hunter2secret {"Authorization":"Bearer quotedbearervalue123"} githubToken is ghp_secret123 userPassword is userpwsecret1 {"user_password": "userpwsecret2"} awsSecretAccessKey: awssecret123 the `password` is backticksecret123 [token] is bracketsecret123',
     pathname: '/x?token=secret#frag',
     at: '2026-01-02T03:04:05.000Z',
     userAgent: 'Test UA',
@@ -329,6 +336,17 @@ test('builds a redacted, bounded client error payload', () => {
     'storagevalue123',
     'jsontoken123',
     'hunter2secret',
+    'quotedbearervalue123',
+    'githubToken',
+    'ghp_secret123',
+    'userPassword',
+    'userpwsecret1',
+    'user_password',
+    'userpwsecret2',
+    'awsSecretAccessKey',
+    'awssecret123',
+    'backticksecret123',
+    'bracketsecret123',
   ]) {
     expect(naturalSerialized).not.toContain(sensitive)
   }
