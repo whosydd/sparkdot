@@ -15,7 +15,7 @@ This repo's issue-to-merged-PR workflow spans the local `fanout` skill (`.pi/ski
 
 ## Local vs PR review: why both
 
-- **Local fanout review** is the deep authoring loop: multiple rounds, Standards + Spec two-axis review through the unmodified matt `code-review` skill (its two parallel sub-agents are replaced by the extension's `fanout` tool), fix relay, full test validation in a worktree. It owns correctness before the PR exists.
+- **Local fanout review** is the deep authoring loop: multiple rounds, Standards + Spec two-axis review through the unmodified matt `code-review` skill (its two parallel sub-agents run as two headless pi processes launched from one review pane), fix relay, full test validation in a worktree. It owns correctness before the PR exists.
 - **GitHub PR review** is intentionally **not** the same prompt. It is a single read-only final-state gate focused on final diff scope, leftover local/generated files, high-risk integration surfaces, evidence/claims, and obvious blocking defects. It also enforces an independent merge gate on the exact pushed commit and re-runs when post-PR fixes add commits.
 - If both stages use the same model, their bug-finding overlap is high; the PR gate is kept lean and non-duplicative. `CLAUDE_REVIEW_MODEL` (repository variable or secret) can point at a different model for cross-model review; this repo currently sets it to `muse-ember-1.1` at `max` effort via Secrets. Non-blocking suggestions are allowed in the report but do not count toward `FINDINGS`.
 

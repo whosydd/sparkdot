@@ -12,7 +12,7 @@ Status: Gate A is implemented by the project-local `prepare-tickets` wrapper ski
 | Spec/PRD and ticket readiness gate | `prepare-tickets` wrapper skill (Jev Gate A) + repo labels | Wraps `to-spec` / `to-tickets`: drafts first, judges with Jev, publishes only after the gate passes. |
 | Parallel issue delivery | `fanout` (`.pi/skills/fanout`) | The only orchestrator from issue to PR. One issue = one worktree + one Rex tab. |
 | Implementation discipline | `karpathy-guidelines`, matt `implement` / `tdd` | Fanout's implement prompt overrides the parts that assume a live user. |
-| Local review | matt `code-review` two axes in the fanout review panes | Standards and Spec run as separate fresh pi sessions. |
+| Local review | matt `code-review` two axes launched from the fanout review pane | Standards and Spec run as two separate fresh headless pi processes. |
 | Review finding triage | Jev Gate B | Separates blocking findings, notes, and human decisions before relaying fixes. |
 | GitHub gate | `verify` and `claude-review`, auto-merge, `PR closeout` | Final-state gate runs on the pushed commit. |
 | Closeout | `pr-watch.sh` + `pr-closeout.sh` + GitHub `PR closeout` workflow | Existing flow in `docs/agents/ci.md` and `docs/agents/pr-closeout.md`. |
@@ -43,14 +43,14 @@ Status: Gate A is implemented by the project-local `prepare-tickets` wrapper ski
 
 The implement prompt follows matt `implement` plus `karpathy-guidelines`, with these explicit overrides:
 
-- **No self-review tail.** Matt `implement` ends by calling `code-review`; skip that because the fanout controller launches the two review panes after the first commit. Do not open PRs or close issues from the pane.
+- **No self-review tail.** Matt `implement` ends by calling `code-review`; skip that because the fanout controller launches the review pane with two headless axis processes after the first commit. Do not open PRs or close issues from the pane.
 - **No blocking on the human.** Karpathy's "ask when uncertain" and matt `tdd`'s "confirm seams with the user" cannot run in an async pane. Treat the issue text, existing tests, and repo docs as the pre-agreed seams; record assumptions in the commit body or fix report; list unresolved product choices instead of waiting.
 - **Test policy.** Prefer the narrowest executable check; if a regression test path is impractical, use the closest runnable verification instead of inventing brittle tests. Before finishing, `npx tsc --noEmit` and the full Playwright suite still run on the isolated port.
 - **Scope.** Issue scope, repo docs, and `AGENTS.md` win over refactoring impulses. Fix a root cause when it is inside the issue; do not broaden into unrelated refactors.
 
 ### 4. Local review and fix loop
 
-- Round 1 starts after the first commit; both axes use the unmodified matt `code-review` skill, Standards and Spec in separate fresh panes. Each round is a new session, max 3 rounds by default.
+- Round 1 starts after the first commit; both axes use the unmodified matt `code-review` skill, Standards and Spec in two separate fresh headless pi processes launched from one review pane. Each round is a new set of processes, max 3 rounds by default.
 - Align the local report contract with `.github/claude-review-prompt.md`: every finding carries `[blocking]`, `[note]`, or `[decision]`; `FINDINGS:` counts blocking findings only; notes and decisions go in separate sections. Decisions include the product/design choice needed.
 - Jev Gate B classifies untagged or borderline findings before the controller builds `fix-r<r>.md`.
 - Controller behavior:
@@ -70,7 +70,7 @@ The implement prompt follows matt `implement` plus `karpathy-guidelines`, with t
 
 | Overlap | Why it bites | Resolution |
 | --- | --- | --- |
-| Matt `implement` tail calls `code-review`; fanout already launches review panes | Two review loops on the same diff burn tokens and can disagree. | Implement pane skips the `code-review` tail; fanout's two panes own deep review, GitHub `claude-review` owns the final-state gate. |
+| Matt `implement` tail calls `code-review`; fanout already launches review processes | Two review loops on the same diff burn tokens and can disagree. | Implement pane skips the `code-review` tail; fanout's two headless axis reviewers own deep review, GitHub `claude-review` owns the final-state gate. |
 | Matt `tdd` says confirm test seams with the user; fanout is async | The implementer either stalls or silently guesses. | Issue text, existing tests, and repo docs are the pre-agreed seams. Record assumptions in the commit body or fix report; list product choices instead of waiting. |
 | Karpathy "ask when uncertain" vs fanout's unattended panes | Same stall risk. | Inside fanout panes: never block; record assumptions and decisions. Interactive sessions may ask. |
 | Karpathy "surgical changes" vs root-cause fixes | The implementer can either under-fix or wander outside the issue. | Issue scope and repo standards first; fix the root cause within the issue; no broad refactor unless the issue asks for it. |

@@ -1,6 +1,6 @@
 ---
 name: fanout
-description: 开发一个或多个 GitHub issue：每个 issue 使用独立 git worktree，并在单个 Rex tab 内完成交互式 pi 实现、两个独立 pi 评审 pane（Standards / Spec 两轴，可配置模型与思考等级）、自动修复与可配置轮次（默认 3 轮）的复查；评审 clean 后由主会话推送并创建 PR，交由 GitHub CI、Claude 最终门禁评审与自动合并，合并后处理 issue 并清理本地分支、worktree 和 tab。用于单 ticket 或多 tickets 并行开发。
+description: 开发一个或多个 GitHub issue：每个 issue 使用独立 git worktree，并在单个 Rex tab 内完成交互式 pi 实现、一个 pi 评审 pane（内部用 Pi 无头模式并行跑 Standards / Spec 两轴，可配置模型与思考等级）、自动修复与可配置轮次（默认 3 轮）的复查；评审 clean 后由主会话推送并创建 PR，交由 GitHub CI、Claude 最终门禁评审与自动合并，合并后处理 issue 并清理本地分支、worktree 和 tab。用于单 ticket 或多 tickets 并行开发。
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 输入：`/skill:fanout <issue 编号...> [-r N]`。支持单个 ticket（如 `28`）或多个 ticket（如 `28 29`）；带轮数（如 `28 29 -r 5`）。全程用中文汇报，技术名词保留原文。`-r` 可选，表示最多评审轮数，默认 3；`N <= 3` 时忽略并仍用默认 3，只有 `N > 3` 才采用；`N > 20` 时提醒轮数过多并等待用户确认。参数为空时先询问 ticket 编号；调用时给出的参数即本次派发的 ticket 与轮数。
 
-每个 ticket 只占用一个 Rex tab（window），tab 内包含该 ticket 的全部内容——交互式 pi 实现 pane、右侧两个独立交互式 pi 评审 pane（上 Standards / 下 Spec）、底部控制 pane；每个 ticket 使用独立 git worktree。本地评审通过后，主会话负责推送、创建 PR 并把 PR watcher 启动在同一个底部控制 pane；合并后的本地清理也收掉这个 tab。不要为评审、回传、PR 或复查另开全局 tab。
+每个 ticket 只占用一个 Rex tab（window），tab 内包含该 ticket 的全部内容——交互式 pi 实现 pane、右侧一个 pi 评审 pane（内部并行启动两个无头 pi 子进程跑 Standards / Spec 两轴）、底部控制 pane；每个 ticket 使用独立 git worktree。本地评审通过后，主会话负责推送、创建 PR 并把 PR watcher 启动在同一个底部控制 pane；合并后的本地清理也收掉这个 tab。不要为评审、回传、PR 或复查另开全局 tab。
 
 技能目录位于 `.pi/skills/fanout`（下文用 `skill_dir` 表示其绝对路径）：模板在 `prompts/`，控制器脚本在 `scripts/`。GitHub 侧工作流与说明见 `docs/agents/ci.md`。
 
@@ -139,7 +139,7 @@ done
   spec_thinking=<spec_thinking>
   EOF
   ```
-- 控制器会在首次检测到实现提交后，把两个独立评审 pane split 到实现 pane 右侧（同一 tab：右上 `review-<n>-r<r>-standards`、右下 `review-<n>-r<r>-spec`），之后布局固定为左实现、右侧上下两个评审 pane、底控制。不要为评审/回传/PR/循环另开任何 tab，也不要手工再建 watcher/relay。
+- 控制器会在首次检测到实现提交后，把单个评审 pane split 到实现 pane 右侧（同一 tab，label `review-<n>-r<r>`；其内部由 Pi 无头模式启动两个独立子进程跑两轴），之后布局固定为左实现、右侧一个评审 pane、底控制。不要为评审/回传/PR/循环另开任何 tab，也不要手工再建 watcher/relay。
 - 记录每个 ticket：tab 名、`window_id`、分支、worktree 路径、`impl_block`、`control_block`、`state_dir`。
 - 启动完所有 tab 后立即结束本轮，不要等待任何 ticket 完成；后续自动流程由各 tab 底部控制器推进。
 
@@ -149,18 +149,18 @@ done
 
 - 每 15 秒轮询 `git -C <worktree> rev-list --count main..HEAD`；大于 0 视为实现完成，开始第 1 轮评审。等待首个提交默认 90 分钟超时，超时写 `final.txt` 并在控制 pane 报告。
 - 每轮评审：关闭上一轮评审 pane，按引擎在同 tab 启动**新会话**：
-  - `pi` 引擎（默认）：从 `prompts/review-standards.md` 与 `prompts/review-spec.md` 生成两个 prompt `${state_dir}/review-r<r>.standards.prompt` / `.spec.prompt`（r >= 2 时各自动追加复查段落并引用上一轮本轴报告）。用 `rex split` 在实现 pane 右侧依次启动两个**独立交互式 pi 会话**（不是无头 `pi -p`）：右上 `review-<n>-r<r>-standards`，右下（split standards 的 below）`review-<n>-r<r>-spec`；命令形如 `exec pi --approve --model '<轴模型>' --thinking '<轴思考等级>' --name review-<n>-r<r>-<axis> "$(cat '<prompt>')"`。两个会话各自读取 matt code-review skill、只执行自己的轴，把本轴报告写到 `${state_dir}/review-r<r>.<axis>.md`（最后一行 `FINDINGS: <本轴未解决数>`）。控制器等两个轴报告大小稳定后合并为 `${state_dir}/review-r<r>.md`（`## Standards` + `## Spec` + 最后一行 `FINDINGS: <两轴之和>`），再解析最后一行。
+  - `pi` 引擎（默认）：从 `prompts/review-standards.md` 与 `prompts/review-spec.md` 生成两个轴 prompt `${state_dir}/review-r<r>.standards.prompt` / `.spec.prompt`（r >= 2 时各自动追加复查段落并引用上一轮本轴报告），并渲染无头运行脚本 `${state_dir}/run-review-r<r>.sh` 与协调 prompt `${state_dir}/review-r<r>.orchestrator.prompt`。用 `rex split` 在实现 pane 右侧启动**一个交互式 pi 评审 pane**（label `review-<n>-r<r>`）：该协调会话只负责用 `nohup bash '…/run-review-r<r>.sh' … &` 启动运行器后立即结束，不参与评审、不修改源码；协调会话使用 Pi 默认模型与 `--thinking low`。运行器在后台用 `env -u REX_BLOCK -u REX_SESSION pi -p --approve --no-session --no-extensions --no-mcp --exclude-tools edit --model '<轴模型>' --thinking '<轴思考等级>' "<prompt>"` 并行启动两个独立的无头 pi 子进程，分别读取 matt code-review skill、只执行自己的轴，把本轴报告写到 `${state_dir}/review-r<r>.<axis>.md`（最后一行 `FINDINGS: <本轴未解决数>`）。运行器验证两个子进程 exit code、报告存在且含 `FINDINGS` 后写 `${state_dir}/review-r<r>.headless.done`；失败或超时则终止子进程并写 `${state_dir}/review-r<r>.headless.error`（子进程日志保留在 `${state_dir}/review-r<r>.{standards,spec}.headless.log`）。控制器等待 done/error；done 后合并两轴报告为 `${state_dir}/review-r<r>.md`（`## Standards` + `## Spec` + 最后一行 `FINDINGS: <两轴之和>`），再解析最后一行；error 以 `error-headless-review` 终止并报告，不触发修复。
   - `claude` 引擎：基于 `prompts/review-claude.md` 生成 `${state_dir}/review-r<r>.prompt`，用 `exec claude --dangerously-skip-permissions "$(cat '<prompt>')"` 在实现 pane 右侧启动单个评审 pane，Claude Code 用原生 subagent 并行两轴并直接写 `${state_dir}/review-r<r>.md`。
   - 每轮都是新会话，不用 `--continue`/`--resume`。
 - `FINDINGS: 0`（开发完成且审查没问题）→ 结束，写 `final.txt` 和 `done`，并通过 `rex send --submit -b <notify_block>` 向主会话发送 `[fanout] ticket #<n> ... status=clean` 消息（包含分支、worktree、报告、状态文件、meta 路径）。主会话收到后进入第 4 节 PR 流程。
 - `FINDINGS > 0` 且轮次小于 `max_rounds` → 基于 `prompts/fix.md` 生成 `${state_dir}/fix-r<r>.md`，用 `rex send --submit -b <impl_block>` 通知实现 pane 立即读取并处理；等 `${state_dir}/fix-r<r>.done` 或分支出现新提交后进入下一轮。达到 `max_rounds` 轮仍有发现 → 停止并交给人处理，不自动无限循环。
-- 报告超时/缺失、缺少 `FINDINGS` 行、启动评审失败、发送修复失败等情况：不触发修复，写 `final.txt` 并在控制 pane 报告。
+- 报告超时/缺失、无头评审失败（`error-headless-review`）、缺少 `FINDINGS` 行、启动评审失败、发送修复失败等情况：不触发修复，写 `final.txt` 并在控制 pane 报告。
 - 所有终态（clean、unresolved、timeout-*、error-*）都会向主会话发送 `[fanout] ticket #<n> 状态=<status> ...` 通知；非 clean 状态由主会话向用户报告问题，不要自行重开评审循环。
 - 结束时控制器写 `${state_dir}/final.txt`（`ticket=`、`status=`、`rounds=`、`report=`、`findings=`、`branch=`、`worktree=`、`state_dir=`、`impl_block=`、`impl_port=`、`review_port=`、`review_block=`，并从 `meta.env` 带入 `window_id=`、`tab_label=`、`control_block=`、`main_block=`、`main_window_id=`、`repo=`），touch `${state_dir}/done`，并在控制 pane 打印最终结论及报告前 60 行。每轮报告文件都保留在 `${state_dir}/review-r<r>.md`。控制器退出后 `run-control.sh` 会让底部控制 pane 回到交互式 bash，后续 PR watcher 复用它。
 
 评审 prompt 模板已包含的关键约束：
 
-- 使用 matt `code-review` skill：`.pi/git/github.com/whosydd/pi-mattpocock-skills/skills/engineering/code-review/SKILL.md`；固定点为 `main`（`git diff main...HEAD`、`git log main..HEAD --oneline`）。不修改该 skill：pi 引擎下，skill 第 4 步的两个并行子 agent 就是两个独立交互式 pi 评审 pane（各跑单轴模板 `review-standards.md` / `review-spec.md`）。
+- 使用 matt `code-review` skill：`.pi/git/github.com/whosydd/pi-mattpocock-skills/skills/engineering/code-review/SKILL.md`；固定点为 `main`（`git diff main...HEAD`、`git log main..HEAD --oneline`）。不修改该 skill：pi 引擎下，skill 第 4 步的两个并行子 agent 是同一个评审 pane 内由 `pi -p` 启动的两个独立无头 pi 子进程（各跑单轴模板 `review-standards.md` / `review-spec.md`）。
 - Spec 取自 `gh issue view <n>` 全文；Standards 取自 `AGENTS.md`、`GLOSSARY.md`、`DESIGN.md`、`docs/agents/*`、skill 里的 smell baseline，以及 `.pi/git/github.com/multica-ai/andrej-karpathy-skills/skills/karpathy-guidelines/SKILL.md`。
 - 输出 `## Standards` 与 `## Spec` 两节，引用文件与 hunk，结尾一行给两轴发现数量和最严重问题；`FINDINGS:` 统计当前仍未解决问题总数。
 - 评审默认不重复跑全量测试（实现/修复会话已跑 `npx tsc --noEmit` 与全量 Playwright，CI 的 `verify` 还会再跑）；仅在需要实证具体行为时最多跑单个相关测试文件，用独立端口 `review_port` 与未跟踪的 `playwright.review.config.ts`。
@@ -171,8 +171,8 @@ done
 - 兼容 macOS 自带 bash 3.2：不使用 `declare -A`；变量紧邻中文标点或非 ASCII 字符时写成 `${var}`。
 - 评审 pane 使用 `--keep-open`，进程退出后保留输出供查看。
 - 修复完成优先看分支新提交，`fix-r<r>.done` 标记兜底；发送前会清掉旧标记。
-- 报告文件、prompt 文件名由控制器统一生成（pi 引擎的轴文件为 `review-r<r>.<axis>.{prompt,md}`，合并报告为 `review-r<r>.md`），不要在技能文档外另写一套命名。
-- `final.txt` 里 `review_block` 仅 claude 引擎使用；pi 引擎记录 `review_block_standards=` 与 `review_block_spec=`。
+- 报告文件、prompt/运行器文件名由控制器统一生成（pi 引擎的轴文件为 `review-r<r>.<axis>.{prompt,md}`、运行器 `run-review-r<r>.sh`、协调 prompt `review-r<r>.orchestrator.prompt`、完成/失败标记 `review-r<r>.headless.{done,error}`，合并报告为 `review-r<r>.md`），不要在技能文档外另写一套命名。
+- `final.txt` 里 `review_block` 由 pi 与 claude 引擎都记录（pi 引擎为单个评审 pane）；pi 引擎不再记录 `review_block_standards` / `review_block_spec`。
 
 ## 4. 主会话：PR 提交、GitHub 最终门禁与本地 closeout
 
