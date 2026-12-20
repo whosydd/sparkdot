@@ -35,6 +35,9 @@ type ScreenshotScript = {
     onlyMissing?: boolean
     siteIds?: string[]
   }) => Promise<ScreenshotReport>
+}
+
+type R2StoreScript = {
   createR2Store: (
     env: Record<string, string | undefined>,
     options?: { fetchImpl?: typeof fetch; now?: () => Date },
@@ -43,6 +46,7 @@ type ScreenshotScript = {
 
 const projectRoot = fileURLToPath(new URL('..', import.meta.url))
 const scriptPath = join(projectRoot, 'scripts', 'generate-screenshots.mjs')
+const r2StoreScriptPath = join(projectRoot, 'scripts', 'r2-store.mjs')
 const tempDirectories: string[] = []
 
 test.afterEach(() => {
@@ -59,6 +63,10 @@ function createTempDirectory(): string {
 
 async function loadScreenshotScript(): Promise<ScreenshotScript> {
   return (await import(pathToFileURL(scriptPath).href)) as ScreenshotScript
+}
+
+async function loadR2StoreScript(): Promise<R2StoreScript> {
+  return (await import(pathToFileURL(r2StoreScriptPath).href)) as R2StoreScript
 }
 
 async function startFixtureServer(pages: Record<string, FixturePage>): Promise<FixtureServer> {
@@ -137,18 +145,24 @@ function writeFixtureCatalog(sites: Array<{ id: string; url: string }>): string 
   return inputPath
 }
 
+function createMapStore(initial: Array<[string, Buffer]> = [], putError?: Error) {
+  const entries = new Map<string, Buffer>(initial)
+  const store: ScreenshotStore = {
+    exists: (siteId) => entries.has(siteId),
+    put: (siteId, jpeg) => {
+      if (putError) throw putError
+      entries.set(siteId, jpeg)
+    },
+  }
+  return { entries, store }
+}
+
 test('generates 700x600 JPEG screenshots for every Site and passes them to the injectable store', async () => {
   const fixture = await startFixtureServer({
     '/alpha': { html: fixtureHtml('#e11d48', 'Alpha') },
     '/beta': { html: fixtureHtml('#2563eb', 'Beta') },
   })
-  const uploaded = new Map<string, Buffer>()
-  const store: ScreenshotStore = {
-    exists: (siteId) => uploaded.has(siteId),
-    put: (siteId, jpeg) => {
-      uploaded.set(siteId, jpeg)
-    },
-  }
+  const { entries: uploaded, store } = createMapStore()
 
   try {
     const { runScreenshotGeneration } = await loadScreenshotScript()
@@ -177,13 +191,7 @@ test('onlyMissing skips Sites that already exist in the injectable store', async
     '/existing': { html: fixtureHtml('#e11d48', 'Existing') },
     '/new': { html: fixtureHtml('#2563eb', 'New') },
   })
-  const stored = new Map<string, Buffer>([['existing-site', Buffer.from('existing-screenshot')]])
-  const store: ScreenshotStore = {
-    exists: (siteId) => stored.has(siteId),
-    put: (siteId, jpeg) => {
-      stored.set(siteId, jpeg)
-    },
-  }
+  const { entries: stored, store } = createMapStore([['existing-site', Buffer.from('existing-screenshot')]])
 
   try {
     const { runScreenshotGeneration } = await loadScreenshotScript()
@@ -208,13 +216,7 @@ test('keeps the existing screenshot and reports a failure when generating a Site
   const fixture = await startFixtureServer({
     '/broken': { status: 500, html: fixtureHtml('#dc2626', 'Broken') },
   })
-  const existing = new Map<string, Buffer>([['broken-site', Buffer.from('existing-screenshot')]])
-  const store: ScreenshotStore = {
-    exists: (siteId) => existing.has(siteId),
-    put: (siteId, jpeg) => {
-      existing.set(siteId, jpeg)
-    },
-  }
+  const { entries: existing, store } = createMapStore([['broken-site', Buffer.from('existing-screenshot')]])
 
   try {
     const { runScreenshotGeneration } = await loadScreenshotScript()
@@ -336,13 +338,10 @@ test('keeps the existing screenshot when storing fails and reports the upload fa
   const fixture = await startFixtureServer({
     '/ok': { html: fixtureHtml('#e11d48', 'Ok') },
   })
-  const existing = new Map<string, Buffer>([['ok-site', Buffer.from('existing-screenshot')]])
-  const store: ScreenshotStore = {
-    exists: (siteId) => existing.has(siteId),
-    put: () => {
-      throw new Error('R2 upload failed: HTTP 403')
-    },
-  }
+  const { entries: existing, store } = createMapStore(
+    [['ok-site', Buffer.from('existing-screenshot')]],
+    new Error('R2 upload failed: HTTP 403'),
+  )
 
   try {
     const { runScreenshotGeneration } = await loadScreenshotScript()
@@ -385,7 +384,7 @@ test('CLI reports failures with Site ids and reasons while keeping existing file
 })
 
 test('requires all R2 S3 environment variables before uploading', async () => {
-  const { createR2Store } = await loadScreenshotScript()
+  const { createR2Store } = await loadR2StoreScript()
 
   expect(() => createR2Store({})).toThrow(
     'R2 storage is not configured; set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME',
@@ -417,7 +416,7 @@ test('CLI aborts without R2 configuration instead of falling back to another sto
 })
 
 test('uses the R2 S3-compatible API to check and upload JPEG objects', async () => {
-  const { createR2Store } = await loadScreenshotScript()
+  const { createR2Store } = await loadR2StoreScript()
   const env = {
     R2_ACCOUNT_ID: 'account-123',
     R2_ACCESS_KEY_ID: 'access-key',
@@ -447,8 +446,8 @@ test('uses the R2 S3-compatible API to check and upload JPEG objects', async () 
   expect(requests[0].method).toBe('HEAD')
   expect(requests[0].headers.get('x-amz-date')).toBe('20261220T060000Z')
   expect(requests[0].headers.get('x-amz-content-sha256')).toBe(sha256Hex(''))
-  expect(requests[0].headers.get('authorization')).toMatch(
-    /^AWS4-HMAC-SHA256 Credential=access-key\/20261220\/auto\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/,
+  expect(requests[0].headers.get('authorization')).toBe(
+    'AWS4-HMAC-SHA256 Credential=access-key/20261220/auto/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=30a58d5161ba15a4e31d86ddf4b47a065889b1313d97068e534eccc0801ecbc8',
   )
 
   expect(requests[1].url).toBe(objectUrl)
@@ -456,8 +455,8 @@ test('uses the R2 S3-compatible API to check and upload JPEG objects', async () 
   expect(requests[1].headers.get('content-type')).toBe('image/jpeg')
   expect(requests[1].headers.get('x-amz-date')).toBe('20261220T060000Z')
   expect(requests[1].headers.get('x-amz-content-sha256')).toBe(sha256Hex(jpeg))
-  expect(requests[1].headers.get('authorization')).toMatch(
-    /^AWS4-HMAC-SHA256 Credential=access-key\/20261220\/auto\/s3\/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/,
+  expect(requests[1].headers.get('authorization')).toBe(
+    'AWS4-HMAC-SHA256 Credential=access-key/20261220/auto/s3/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=23686e11791cb57d72446324e1178c1b32fe23e5fc81d5077f3e9f0ca60fed56',
   )
   expect(Buffer.from(requests[1].body as Uint8Array).equals(jpeg)).toBe(true)
 

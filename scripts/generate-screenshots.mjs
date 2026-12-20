@@ -1,21 +1,19 @@
-import { createHash, createHmac, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
-import { parseFlagArgs } from './d1-catalog.mjs'
+import { normalizeUrl, parseFlagArgs } from './d1-catalog.mjs'
+import { createR2Store } from './r2-store.mjs'
 
-export const SCREENSHOT_WIDTH = 700
-export const SCREENSHOT_HEIGHT = 600
+const SCREENSHOT_WIDTH = 700
+const SCREENSHOT_HEIGHT = 600
 const SCREENSHOT_QUALITY = 85
 const DEFAULT_NAVIGATION_TIMEOUT_MS = 30_000
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const defaultInputPath = join(projectRoot, 'src', 'data', 'sites.json')
-const R2_REQUIRED_ENV = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_NAME']
-const R2_REGION = 'auto'
-const R2_SERVICE = 's3'
 
 const usage = `Usage: node scripts/generate-screenshots.mjs [options]
 
@@ -32,11 +30,12 @@ Options:
 R2 upload environment:
   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME
 
-The Worker reads screenshots through the SCREENSHOT_BUCKET binding. Stored
-object keys are <site-id>.jpg. See docs/screenshots.md for deployment details.
+After deployment, the Worker screenshot route reads screenshots through the
+SCREENSHOT_BUCKET binding. Stored object keys are <site-id>.jpg. See
+docs/screenshots.md for deployment details.
 `
 
-export function loadCatalogSites(inputPath) {
+function loadCatalogSites(inputPath) {
   let parsed
   try {
     parsed = JSON.parse(readFileSync(inputPath, 'utf8'))
@@ -58,20 +57,19 @@ export function loadCatalogSites(inputPath) {
     if (typeof site.url !== 'string' || !site.url.trim()) {
       throw new Error(`Site ${id} is missing url`)
     }
-    let parsedUrl
+    const url = site.url.trim()
     try {
-      parsedUrl = new URL(site.url)
-    } catch {
-      throw new Error(`Site ${id} has invalid url ${JSON.stringify(site.url)}`)
+      normalizeUrl(url)
+    } catch (error) {
+      throw new Error(
+        `Site ${id} has invalid url ${JSON.stringify(site.url)}: ${error instanceof Error ? error.message : String(error)}`,
+      )
     }
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      throw new Error(`Site ${id} url must use http or https`)
-    }
-    return { id, url: site.url }
+    return { id, url }
   })
 }
 
-export function selectSites(sites, siteIds = []) {
+function selectSites(sites, siteIds = []) {
   if (siteIds.length === 0) return sites
   const knownIds = new Set(sites.map((site) => site.id))
   const unknownIds = [...new Set(siteIds.filter((siteId) => !knownIds.has(siteId)))]
@@ -80,7 +78,7 @@ export function selectSites(sites, siteIds = []) {
   return sites.filter((site) => requested.has(site.id))
 }
 
-export function createLocalStore(outputDirectory) {
+function createLocalStore(outputDirectory) {
   const directory = resolve(outputDirectory)
   mkdirSync(directory, { recursive: true })
   return {
@@ -103,102 +101,14 @@ export function createLocalStore(outputDirectory) {
   }
 }
 
-export function createR2Store(env = process.env, { fetchImpl = globalThis.fetch, now = () => new Date() } = {}) {
-  const missing = R2_REQUIRED_ENV.filter((name) => !env[name]?.trim())
-  if (missing.length > 0) throw new Error(`R2 storage is not configured; set ${missing.join(', ')}`)
-
-  const accountId = env.R2_ACCOUNT_ID.trim()
-  const accessKeyId = env.R2_ACCESS_KEY_ID.trim()
-  const secretAccessKey = env.R2_SECRET_ACCESS_KEY.trim()
-  const bucketName = env.R2_BUCKET_NAME.trim()
-  const objectBaseUrl = `https://${accountId}.r2.cloudflarestorage.com/${encodeRfc3986(bucketName)}`
-
-  function signedHeaders({ method, url, body, headers }) {
-    const parsedUrl = new URL(url)
-    const amzDate = now()
-      .toISOString()
-      .replace(/[:-]|\.\d{3}/g, '')
-    const dateStamp = amzDate.slice(0, 8)
-    const payloadHash = sha256Hex(body ?? '')
-    const canonicalHeaderMap = new Map()
-    for (const [name, value] of Object.entries(headers)) {
-      canonicalHeaderMap.set(name.toLowerCase(), String(value).trim())
-    }
-    canonicalHeaderMap.set('host', parsedUrl.host)
-    canonicalHeaderMap.set('x-amz-content-sha256', payloadHash)
-    canonicalHeaderMap.set('x-amz-date', amzDate)
-    const headerNames = [...canonicalHeaderMap.keys()].sort()
-    const canonicalHeaders = headerNames.map((name) => `${name}:${canonicalHeaderMap.get(name)}\n`).join('')
-    const signedHeaderNames = headerNames.join(';')
-    const canonicalRequest = [method, parsedUrl.pathname, '', canonicalHeaders, signedHeaderNames, payloadHash].join(
-      '\n',
-    )
-    const credentialScope = `${dateStamp}/${R2_REGION}/${R2_SERVICE}/aws4_request`
-    const stringToSign = ['AWS4-HMAC-SHA256', amzDate, credentialScope, sha256Hex(canonicalRequest)].join('\n')
-    const signingKey = hmacSha256(
-      hmacSha256(hmacSha256(hmacSha256(`AWS4${secretAccessKey}`, dateStamp), R2_REGION), R2_SERVICE),
-      'aws4_request',
-    )
-    const signature = hmacSha256(signingKey, stringToSign).toString('hex')
-    return {
-      ...headers,
-      'x-amz-content-sha256': payloadHash,
-      'x-amz-date': amzDate,
-      authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaderNames}, Signature=${signature}`,
-    }
-  }
-
-  function objectUrl(siteId) {
-    const encodedKey = siteId.split('/').map(encodeRfc3986).join('/')
-    return `${objectBaseUrl}/${encodedKey}.jpg`
-  }
-
-  return {
-    async exists(siteId) {
-      const url = objectUrl(siteId)
-      const headers = signedHeaders({ method: 'HEAD', url, body: undefined, headers: {} })
-      const response = await fetchImpl(url, { method: 'HEAD', headers })
-      if (response.status === 404) return false
-      if (response.ok) return true
-      throw new Error(`R2 lookup failed for ${siteId}.jpg: HTTP ${response.status}`)
-    },
-    async put(siteId, jpeg) {
-      const url = objectUrl(siteId)
-      const headers = signedHeaders({
-        method: 'PUT',
-        url,
-        body: jpeg,
-        headers: { 'content-type': 'image/jpeg' },
-      })
-      const response = await fetchImpl(url, { method: 'PUT', headers, body: jpeg })
-      if (!response.ok) throw new Error(`R2 upload failed for ${siteId}.jpg: HTTP ${response.status}`)
-    },
-  }
-}
-
-function encodeRfc3986(value) {
-  return encodeURIComponent(value).replace(
-    /[!'()*]/g,
-    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
-  )
-}
-
-function sha256Hex(value) {
-  return createHash('sha256').update(value).digest('hex')
-}
-
-function hmacSha256(key, value) {
-  return createHmac('sha256', key).update(value).digest()
-}
-
-async function captureSiteScreenshot(browser, url, navigationTimeoutMs) {
+async function captureSiteScreenshot(browser, url) {
   const context = await browser.newContext({
     viewport: { width: SCREENSHOT_WIDTH, height: SCREENSHOT_HEIGHT },
     deviceScaleFactor: 1,
   })
   try {
     const page = await context.newPage()
-    const response = await page.goto(url, { waitUntil: 'load', timeout: navigationTimeoutMs })
+    const response = await page.goto(url, { waitUntil: 'load', timeout: DEFAULT_NAVIGATION_TIMEOUT_MS })
     if (!response) throw new Error('navigation returned no response')
     if (response.status() >= 400) throw new Error(`HTTP ${response.status()}`)
     return await page.screenshot({ type: 'jpeg', quality: SCREENSHOT_QUALITY })
@@ -207,16 +117,9 @@ async function captureSiteScreenshot(browser, url, navigationTimeoutMs) {
   }
 }
 
-export async function runScreenshotGeneration({
-  sites,
-  store,
-  onlyMissing = false,
-  siteIds = [],
-  launchBrowser = () => chromium.launch(),
-  navigationTimeoutMs = DEFAULT_NAVIGATION_TIMEOUT_MS,
-}) {
+export async function runScreenshotGeneration({ sites, store, onlyMissing = false, siteIds = [] }) {
   const selectedSites = selectSites(sites, siteIds)
-  const browser = await launchBrowser()
+  const browser = await chromium.launch()
   let succeeded = 0
   let skipped = 0
   const failed = []
@@ -227,7 +130,7 @@ export async function runScreenshotGeneration({
           skipped += 1
           continue
         }
-        const jpeg = await captureSiteScreenshot(browser, site.url, navigationTimeoutMs)
+        const jpeg = await captureSiteScreenshot(browser, site.url)
         await store.put(site.id, jpeg)
         succeeded += 1
       } catch (error) {

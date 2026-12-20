@@ -1,9 +1,11 @@
 # Offline screenshots and R2 storage
 
-SparkDot generates card screenshots offline with the Playwright Chromium already
+SparkDot's offline screenshot generator uses the Playwright Chromium already
 used by the test suite. Each screenshot is a 700×600 JPEG of the Site URL. The
 script uploads screenshots only to Cloudflare R2 through its S3-compatible API;
-`--output-dir` provides a local no-upload mode for development and tests.
+`--output-dir` provides a local no-upload mode for development and tests. Until
+the Worker screenshot route is deployed with the `SCREENSHOT_BUCKET` binding,
+Site previews keep their existing behavior.
 
 ## Run the screenshot script
 
@@ -48,8 +50,9 @@ Use `--input <path>` to point at another Catalog JSON file (default:
 ## Storage contract
 
 Cloudflare R2 is the only supported remote screenshot store. The script uploads
-with an S3 API token; the Worker reads the same bucket through its R2 binding
-named `SCREENSHOT_BUCKET`.
+with an S3 API token. At deployment time, bind the same bucket to the Worker's
+screenshot route as `SCREENSHOT_BUCKET`; the binding is a deployment setting and
+is not created by the screenshot script.
 
 | Item | Value |
 | --- | --- |
@@ -88,9 +91,10 @@ any Site fails or storage is not configured. In `--missing` mode, Sites with an
 existing stored object (checked with an R2 `HEAD` request or a local file check)
 are counted as skipped and left untouched.
 
-The Worker route serves stored screenshots from `SCREENSHOT_BUCKET` and returns
-404 when storage is missing; the card then falls back to its Category
-illustration, so an upload outage does not break the Catalog page.
+Once the Worker screenshot route is deployed, it serves stored screenshots from
+`SCREENSHOT_BUCKET` and returns 404 when storage is missing; the Site preview
+then falls back to its Category illustration, so an upload outage does not break
+the Catalog page.
 
 ## Manual R2 setup
 
@@ -101,8 +105,8 @@ required for local tests:
 2. Create an R2 API token with Object Read & Write permission for that bucket,
    then provide `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and
    `R2_BUCKET_NAME` to the machine or job that runs the script.
-3. Bind the bucket to the deployment Worker as `SCREENSHOT_BUCKET` so the
-   screenshot route can read the same objects.
+3. Bind the bucket to the deployment Worker as `SCREENSHOT_BUCKET` when deploying
+   the screenshot route so it can read the same objects.
 4. Run `node scripts/generate-screenshots.mjs` (or `--missing` / `--site`) and
    verify the summary and the Worker route.
 
