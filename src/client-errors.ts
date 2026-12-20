@@ -1,8 +1,8 @@
 export const MAX_CLIENT_ERROR_MESSAGE_LENGTH = 500
 export const MAX_CLIENT_ERROR_USER_AGENT_LENGTH = 300
-export const MAX_CLIENT_ERROR_REPORTS_PER_PAGE = 3
+const MAX_CLIENT_ERROR_REPORTS_PER_PAGE = 3
 
-export function extractClientErrorMessage(error: unknown): string {
+function extractClientErrorMessage(error: unknown): string {
   if (typeof error === 'string') return error
   if (error && typeof error === 'object' && 'message' in error) {
     const { message } = error as { message?: unknown }
@@ -23,7 +23,7 @@ export type ClientErrorReport = {
   userAgent: string
 }
 
-export type ClientErrorReportInput = {
+type ClientErrorReportInput = {
   message: string
   pathname: string
   at?: string | Date
@@ -33,14 +33,16 @@ export type ClientErrorReportInput = {
 const redacted = '[redacted]'
 const fragmentPattern = /[?#][^\s]*/g
 const emailPattern = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
+const bearerPattern = /\bBearer\s+[^\s,;]+/gi
 const sensitiveWordPattern =
-  /\b(?:password|passwd|token|secret|cookie|authorization|api[_-]?key|session(?:id)?)\b(?:\s*[:=]\s*|\s+)(?:Bearer\s+)?[^\s,;]+/gi
+  /\b(?:password|passwd|token|secret|cookie|authorization|api[_-]?key|session(?:id)?)\b(?:\s*[:=]\s*|\s+(?:(?:is|was|are|were|equals?)\s+)?)(?:Bearer\s+)?[^\s,;]+/gi
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
 
 export function sanitizeClientErrorMessage(message: string): string {
   return message
     .replace(fragmentPattern, redacted)
     .replace(emailPattern, redacted)
+    .replace(bearerPattern, redacted)
     .replace(sensitiveWordPattern, redacted)
     .replace(assignmentPattern, redacted)
     .slice(0, MAX_CLIENT_ERROR_MESSAGE_LENGTH)

@@ -1,25 +1,77 @@
-export const MAX_CLIENT_ERROR_BODY_BYTES = 2048
+import {
+  MAX_CLIENT_ERROR_MESSAGE_LENGTH,
+  MAX_CLIENT_ERROR_USER_AGENT_LENGTH,
+  normalizeClientErrorPathname,
+  sanitizeClientErrorMessage,
+  type ClientErrorReport,
+} from '../client-errors'
 
-export type ClientErrorReportPayload = {
-  message: string
-  pathname: string
-  at: string
-  userAgent: string
+const MAX_CLIENT_ERROR_BODY_BYTES = 2048
+const isoTimestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/
+
+function isIsoTimestamp(value: string): boolean {
+  return isoTimestampPattern.test(value) && !Number.isNaN(Date.parse(value))
 }
 
-function isClientErrorReport(value: unknown): value is ClientErrorReportPayload {
+function isClientErrorReport(value: unknown): value is ClientErrorReport {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const report = value as Record<string, unknown>
-  return (
-    typeof report.message === 'string' &&
-    typeof report.pathname === 'string' &&
-    typeof report.at === 'string' &&
-    typeof report.userAgent === 'string'
-  )
+  if (
+    typeof report.message !== 'string' ||
+    typeof report.pathname !== 'string' ||
+    typeof report.at !== 'string' ||
+    typeof report.userAgent !== 'string'
+  ) {
+    return false
+  }
+  if (report.message.length > MAX_CLIENT_ERROR_MESSAGE_LENGTH) return false
+  if (sanitizeClientErrorMessage(report.message) !== report.message) return false
+  if (report.pathname !== normalizeClientErrorPathname(report.pathname)) return false
+  if (!report.pathname.startsWith('/')) return false
+  if (!isIsoTimestamp(report.at)) return false
+  if (report.userAgent.length > MAX_CLIENT_ERROR_USER_AGENT_LENGTH) return false
+  return true
 }
 
 function badRequest(): Response {
   return new Response(null, { status: 400 })
+}
+
+async function readBodyWithinLimit(request: Request): Promise<Uint8Array | null> {
+  const reader = request.body?.getReader()
+  if (!reader) {
+    try {
+      const body = new Uint8Array(await request.arrayBuffer())
+      return body.byteLength <= MAX_CLIENT_ERROR_BODY_BYTES ? body : null
+    } catch {
+      return null
+    }
+  }
+
+  const chunks: Uint8Array[] = []
+  let totalBytes = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      totalBytes += value.byteLength
+      if (totalBytes > MAX_CLIENT_ERROR_BODY_BYTES) {
+        await reader.cancel()
+        return null
+      }
+      chunks.push(value)
+    }
+  } catch {
+    return null
+  }
+
+  const body = new Uint8Array(totalBytes)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return body
 }
 
 export async function handleClientErrorRequest(
@@ -32,13 +84,8 @@ export async function handleClientErrorRequest(
     if (!Number.isFinite(length) || length < 0 || length > MAX_CLIENT_ERROR_BODY_BYTES) return badRequest()
   }
 
-  let body: ArrayBuffer
-  try {
-    body = await request.arrayBuffer()
-  } catch {
-    return badRequest()
-  }
-  if (body.byteLength === 0 || body.byteLength > MAX_CLIENT_ERROR_BODY_BYTES) return badRequest()
+  const body = await readBodyWithinLimit(request)
+  if (!body || body.byteLength === 0) return badRequest()
 
   let payload: unknown
   try {
