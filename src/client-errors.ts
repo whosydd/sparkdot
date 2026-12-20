@@ -73,14 +73,25 @@ const sensitiveStemSource = [
   'refresh',
   'saml',
   'salt',
+  'hash',
+  'psk',
+  'seed',
+  'ticket',
+  'assertion',
   'local[_\\s-]*storage',
   'session[_\\s-]*storage',
   '密码',
+  '密碼',
   '口令',
   '令牌',
   '验证码',
   '密钥',
+  '私钥',
   '凭证',
+  '凭据',
+  '授权码',
+  '助记词',
+  '会话',
 ].join('|')
 const sensitiveStemPattern = new RegExp(sensitiveStemSource, 'i')
 const quotedValueSource = '(?:"[^"]*"|\'[^\']*\'|`[^`]*`|[^\\s,;]+(?:\\s+[^\\s,;]+)*)'
@@ -94,13 +105,13 @@ const authSchemePattern =
 const brandedAuthSchemePattern =
   /\b(?:(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z]{3,}[A-Za-z0-9]*|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)\s+(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+)/g
 const arbitraryAuthSchemePattern =
-  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>-]+(?:(?:"[^"]*"|'[^']*'|`[^`]*`)|(?:[^\s,;]*(?:secret|token|tkn|pass|key|cookie|cred|session|auth|jwt|otp|pin|nonce|sig|refresh|2fa|saml|salt)[^\s,;]*)|(?=[^\s,;]*\d)(?![^\s,;]*\d+\.\d+)[^\s,;]+)/gi
+  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>@_\x2f-]+(?:(?:"[^"]*"|'[^']*'|`[^`]*`)|(?:[^\s,;]*(?:secret|token|tkn|pass|key|cookie|cred|session|auth|jwt|otp|pin|nonce|sig|refresh|2fa|saml|salt|hash|psk|seed|ticket|assertion)[^\s,;]*)|(?=[^\s,;]*\d)(?![^\s,;]*\d+\.\d+)[^\s,;]+|[A-Za-z][A-Za-z0-9_.-]{7,}(?=\s|$))/gi
 const mixedCaseAuthSchemePattern =
-  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>-]+(?=[^\s,;]*[a-z])(?=[^\s,;]*[A-Z][^\s,;]*[A-Z])[^\s,;]+/g
+  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>@_\x2f-]+(?=[^\s,;]*[a-z])(?=[^\s,;]*[A-Z][^\s,;]*[A-Z])[^\s,;]+/g
 const titleCaseAuthSchemePattern =
-  /\b[A-Z][A-Za-z0-9_-]{4,}(?:\s*(?:[:=]+|={1,2}>|-+>|-+|\|)\s*|\s+)(?:[a-z]{8,}(?=\s|$)|(?:[a-z]{2,}\s+)+[a-z]{2,}(?=\s|$))/g
+  /\b[A-Z][A-Za-z0-9_-]{4,}[\s:=|>@_\x2f-]+(?:[A-Za-z][A-Za-z0-9_.-]{6,}(?=\s|$)|(?:[a-z]{2,}\s+)+[a-z]{2,}(?=\s|$))/g
 const chineseSensitiveLabelPattern =
-  /(?:密码|口令|令牌|验证码|密钥|凭证|会话)(?:[\s:：=]*是[\s:：=]*|[\s:：=]+)?(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+(?:\s+[^\s,;]+)*)/g
+  /(?:密码|密碼|口令|令牌|验证码|密钥|私钥|凭证|凭据|授权码|助记词|会话)(?:[\s:：=,;]*是[\s:：=,;]*|[\s:：=,;]+)?(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+(?:\s+[^\s,;]+)*)/g
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
 
 function normalizeSensitiveToken(token: string): string {
@@ -108,12 +119,20 @@ function normalizeSensitiveToken(token: string): string {
     .toLowerCase()
     .replaceAll('0', 'o')
     .replaceAll('1', 'i')
+    .replaceAll('2', 'z')
     .replaceAll('3', 'e')
     .replaceAll('4', 'a')
     .replaceAll('5', 's')
+    .replaceAll('6', 'g')
     .replaceAll('7', 't')
+    .replaceAll('8', 'b')
+    .replaceAll('9', 'g')
     .replaceAll('@', 'a')
     .replaceAll('$', 's')
+    .replaceAll('€', 'e')
+    .replaceAll('£', 'l')
+    .replaceAll('!', 'i')
+    .replace(/[-_./:\\~]/g, '')
 }
 
 function hasSensitiveStem(token: string): boolean {
