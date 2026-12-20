@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { runLocalD1Sql } from './helpers/local-d1'
+import { clearAccounts } from './helpers/local-d1'
 
 const projectRoot = fileURLToPath(new URL('..', import.meta.url))
 const reviewerInitScript = join(projectRoot, 'scripts', 'init-reviewer.mjs')
@@ -18,12 +18,6 @@ function initReviewer(email: string, password?: string) {
     encoding: 'utf8',
     env,
   })
-}
-
-async function clearAccounts(): Promise<void> {
-  await runLocalD1Sql('DELETE FROM "session"')
-  await runLocalD1Sql('DELETE FROM "account"')
-  await runLocalD1Sql('DELETE FROM "user"')
 }
 
 test.beforeEach(async ({ page }) => {

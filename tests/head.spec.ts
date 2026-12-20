@@ -1,11 +1,13 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { initializeIsolatedLocalD1, runLocalD1Sql } from './helpers/local-d1'
+import { clearAccounts, initializeIsolatedLocalD1 } from './helpers/local-d1'
 
 const projectRoot = fileURLToPath(new URL('..', import.meta.url))
+const viteBin = join(dirname(createRequire(import.meta.url).resolve('vite/package.json')), 'bin', 'vite.js')
 
 type RouteHead = {
   title: string
@@ -53,20 +55,52 @@ async function getFreePort(): Promise<number> {
   })
 }
 
-async function waitForServer(url: string, child: ReturnType<typeof spawn>, stderr: () => string): Promise<void> {
-  for (let attempt = 0; attempt < 240; attempt += 1) {
-    if (child.exitCode !== null) {
-      throw new Error(`The alternate Vite server exited with ${child.exitCode} before becoming ready: ${stderr()}`)
-    }
+async function waitForServer(url: string, getFailure: () => string | null): Promise<void> {
+  const deadline = Date.now() + 60_000
+  while (Date.now() < deadline) {
+    const failure = getFailure()
+    if (failure) throw new Error(failure)
     try {
       const response = await fetch(url)
       if (response.ok) return
     } catch {
       // The dev server is still starting.
     }
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    await new Promise((resolve) => setTimeout(resolve, 250))
   }
-  throw new Error(`Timed out waiting for ${url}`)
+  throw new Error(`Timed out waiting for ${url}: ${getFailure() ?? 'no output'}`)
+}
+
+async function waitForExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
+  if (child.exitCode !== null) return true
+  return new Promise((resolve) => {
+    const onExit = () => {
+      clearTimeout(timer)
+      resolve(true)
+    }
+    const timer = setTimeout(() => {
+      child.off('exit', onExit)
+      resolve(false)
+    }, timeoutMs)
+    child.once('exit', onExit)
+  })
+}
+
+async function stopServer(child: ChildProcess): Promise<void> {
+  if (!child.pid || child.exitCode !== null) return
+  try {
+    process.kill(-child.pid, 'SIGTERM')
+  } catch {
+    await waitForExit(child, 1000)
+    return
+  }
+  if (await waitForExit(child, 3000)) return
+  try {
+    process.kill(-child.pid, 'SIGKILL')
+  } catch {
+    // The server exited between the timeout and the forced kill.
+  }
+  await waitForExit(child, 1000)
 }
 
 async function withConfiguredPublicBaseUrl<T>(baseUrl: string, run: (url: string) => Promise<T>): Promise<T> {
@@ -74,41 +108,34 @@ async function withConfiguredPublicBaseUrl<T>(baseUrl: string, run: (url: string
   const url = `http://127.0.0.1:${port}`
   const stateDirectory = initializeIsolatedLocalD1('playwright-head-base')
   let diagnostics = ''
-  const child = spawn(
-    process.execPath,
-    [
-      join(projectRoot, 'node_modules/vite/bin/vite.js'),
-      '--host',
-      '127.0.0.1',
-      '--port',
-      String(port),
-      '--bypass-lock',
-    ],
-    {
-      cwd: projectRoot,
-      detached: true,
-      stdio: ['ignore', 'ignore', 'pipe'],
-      env: {
-        ...process.env,
-        BETTER_AUTH_URL: baseUrl,
-        SPARKDOT_D1_STATE_DIR: stateDirectory,
-      },
+  let spawnError: Error | null = null
+  const child = spawn(process.execPath, [viteBin, '--host', '127.0.0.1', '--port', String(port), '--bypass-lock'], {
+    cwd: projectRoot,
+    detached: true,
+    stdio: ['ignore', 'ignore', 'pipe'],
+    env: {
+      ...process.env,
+      BETTER_AUTH_URL: baseUrl,
+      SPARKDOT_D1_STATE_DIR: stateDirectory,
     },
-  )
+  })
+  child.once('error', (error) => {
+    spawnError = error
+  })
   child.stderr?.on('data', (chunk) => {
     diagnostics += chunk.toString()
   })
   try {
-    await waitForServer(url, child, () => diagnostics)
+    await waitForServer(url, () => {
+      if (spawnError) return `The alternate Vite server failed to start: ${spawnError.message}`
+      if (child.exitCode !== null) {
+        return `The alternate Vite server exited with ${child.exitCode} before becoming ready: ${diagnostics}`
+      }
+      return null
+    })
     return await run(url)
   } finally {
-    if (child.pid) {
-      try {
-        process.kill(-child.pid, 'SIGTERM')
-      } catch {
-        // The server already exited.
-      }
-    }
+    await stopServer(child)
   }
 }
 
@@ -117,9 +144,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('gives each route its own title, description and robots policy', async ({ page }) => {
-  await runLocalD1Sql('DELETE FROM "session"')
-  await runLocalD1Sql('DELETE FROM "account"')
-  await runLocalD1Sql('DELETE FROM "user"')
+  await clearAccounts()
 
   await page.goto('/', { waitUntil: 'networkidle' })
   const home = await readRouteHead(page)

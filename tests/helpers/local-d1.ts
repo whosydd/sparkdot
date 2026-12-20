@@ -40,3 +40,9 @@ export async function runLocalD1Sql(sql: string): Promise<void> {
   }
   executeSql(sql, getLocalD1StateDirectory())
 }
+
+export async function clearAccounts(): Promise<void> {
+  await runLocalD1Sql('DELETE FROM "session"')
+  await runLocalD1Sql('DELETE FROM "account"')
+  await runLocalD1Sql('DELETE FROM "user"')
+}

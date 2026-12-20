@@ -1,10 +1,10 @@
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { AuthShell } from '../auth/auth-shell'
 import { getModerationAccess } from '../server/auth.functions'
-import { utilityHead } from '../site-meta'
+import { noindexHead } from '../site-meta'
 
 export const Route = createFileRoute('/moderation')({
-  head: () => utilityHead('审核队列 — SparkDot', '审核员在 SparkDot 审核队列中确认、修改或拒绝待审核站点。'),
+  head: () => noindexHead('审核队列 — SparkDot', '审核员在 SparkDot 审核队列中确认、修改或拒绝待审核站点。'),
   loader: async () => {
     const access = await getModerationAccess()
     if (access.status === 'anonymous') {

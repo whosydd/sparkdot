@@ -1,10 +1,10 @@
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { AuthShell } from '../auth/auth-shell'
 import { getSubmissionAccess } from '../server/auth.functions'
-import { utilityHead } from '../site-meta'
+import { noindexHead } from '../site-meta'
 
 export const Route = createFileRoute('/submit')({
-  head: () => utilityHead('提交站点 — SparkDot', '向 SparkDot 提交待审核站点，并查看审核状态。'),
+  head: () => noindexHead('提交站点 — SparkDot', '向 SparkDot 提交待审核站点，并查看审核状态。'),
   loader: async () => {
     const access = await getSubmissionAccess()
     if (access.status === 'anonymous') {
