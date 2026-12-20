@@ -56,6 +56,12 @@ const chineseStemSource = [
   '授權碼',
   '安全码',
   '安全碼',
+  '存取码',
+  '存取碼',
+  '备份码',
+  '備份碼',
+  '备份短语',
+  '備份短語',
   '通行码',
   '通行碼',
   '登录码',
@@ -72,6 +78,14 @@ const chineseStemSource = [
   '助記詞',
   '恢复码',
   '恢復碼',
+  '恢复短语',
+  '恢復短語',
+  '种子码',
+  '種子碼',
+  '种子短语',
+  '種子短語',
+  '助记短语',
+  '助記短語',
   '动态码',
   '動態碼',
   '会话',
@@ -124,12 +138,13 @@ const sensitiveStemSource = [
   'assertion',
   'digest',
   'pepper',
-  'access[_\\s.-]*code',
-  'verification[_\\s.-]*code',
-  'recovery[_\\s.-]*(?:code|phrase)',
-  'security[_\\s.-]*code',
+  'access[_\\s.-]*(?:code|phrase)',
+  'verification[_\\s.-]*(?:code|phrase)',
+  'recover(?:y)?[_\\s.-]*(?:code|phrase)',
+  'security[_\\s.-]*(?:code|phrase)',
   'backup[_\\s.-]*(?:code|phrase)',
   'unlock[_\\s.-]*(?:code|phrase)',
+  'reset[_\\s.-]*(?:code|phrase)',
   'mnemonic',
   'plain[_\\s.-]*text',
   'entropy',
@@ -145,18 +160,20 @@ const credentialLabelPattern = new RegExp(
   'gi',
 )
 const authSchemeStartSource = String.raw`(?<!\[)\b`
-const authSchemeSeparatorSource = String.raw`[\s:=|>@_/~+%*(<$!.,;?&#^\x5c-]`
-const schemeWordSeparatorSource = String.raw`(?:[\s:=|>@_/~+%*(){}'"\x60<$!.,;?&#^\x5c-]|\]|\[(?!redacted\]))`
-const schemeWordBareValueCharSource = String.raw`[^\s,;'"\x60\[\]{}()<>]`
+const fullwidthSchemePunctuationSource = '：！？；，。、'
+const authSchemeSeparatorSource = String.raw`[\s:=：|>@_/~+%*(<$!.,;?&#^\x5c\-${fullwidthSchemePunctuationSource}]`
+const schemeWordSeparatorSource = String.raw`(?:[\s:=|>@_/~+%*(){}'"\x60<$!.,;?&#^\x5c\-${fullwidthSchemePunctuationSource}]|\]|\[(?!redacted\]))`
+const schemeWordBareValueStartSource = '[A-Za-z0-9]'
+const schemeWordBareValueCharSource = String.raw`[^\s,;'"\x60]`
 const authBareValueCharSource = String.raw`[A-Za-z0-9_.\-_/+=~]`
-const authSchemeValueEndSource = String.raw`(?=$|[\s,;:!?)\]}>,%$@^&*'"\x60])`
+const authSchemeValueEndSource = String.raw`(?=$|[\s,;:!?)\]}>,%$@^&*'"\x60(<\[{])`
 const authValueSource = String.raw`(?:"[^"]*"|'[^']*'|\x60[^\x60]*\x60|[^\s,;]+)`
 const authSchemePattern = new RegExp(
   String.raw`${authSchemeStartSource}(?:Bearer|Basic|Digest|Negotiate|Token|OAuth|NTLM|HOBA|Mutual|Custom|ApiKey|DPoP|AWS4-HMAC-SHA256|SCRAM-SHA-\d+)${authSchemeSeparatorSource}+?${authValueSource}`,
   'gi',
 )
 const shortSchemeAuthSchemePattern = new RegExp(
-  `${authSchemeStartSource}(?:(?=[A-Za-z0-9_-]*[sS][cC][hH][eE][mM][eE])[A-Za-z][A-Za-z0-9_-]*${schemeWordSeparatorSource}+?[A-Za-z]${schemeWordBareValueCharSource}*|(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z][A-Za-z0-9_-]*${authSchemeSeparatorSource}+?[A-Za-z]${authBareValueCharSource}{5,})${authSchemeValueEndSource}`,
+  `${authSchemeStartSource}(?:(?=[A-Za-z0-9_-]*[sS][cC][hH][eE][mM][eE])[A-Za-z][A-Za-z0-9_-]*${schemeWordSeparatorSource}+?${schemeWordBareValueStartSource}${schemeWordBareValueCharSource}*|(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z][A-Za-z0-9_-]*${authSchemeSeparatorSource}+?[A-Za-z]${authBareValueCharSource}{5,})${authSchemeValueEndSource}`,
   'g',
 )
 const brandedAuthSchemePattern = new RegExp(
