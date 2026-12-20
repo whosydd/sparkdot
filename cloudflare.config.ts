@@ -21,7 +21,7 @@ export default defineConfig((ctx) => {
       name: workerNames[mode as keyof typeof workerNames] ?? `sparkdot-${mode}`,
       compatibilityDate: '2026-12-08',
       compatibilityFlags: ['nodejs_compat'],
-      entrypoint: '@tanstack/react-start/server-entry',
+      entrypoint: './src/worker.ts',
       observability: { enabled: true },
       env: {
         CATALOG_DB: databaseId ? bindings.d1({ id: databaseId }) : undefined,
