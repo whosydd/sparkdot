@@ -222,7 +222,10 @@ test('writes a structured client_error log only for valid client error reports',
     { ...validPayload, message: 'password is hunter2' },
     { ...validPayload, message: 'access_token is abc123secret' },
     { ...validPayload, message: 'session id is sesssecret123' },
+    { ...validPayload, message: 'session token is sesssecret123' },
     { ...validPayload, message: 'api key is apikeysecret123' },
+    { ...validPayload, message: 'secret key is secretkey12345' },
+    { ...validPayload, message: 'access key is accesskey12345' },
     { ...validPayload, pathname: '/x?token=secret' },
     { ...validPayload, pathname: '/x#fragment' },
     { ...validPayload, pathname: '/user@example.com' },
@@ -274,7 +277,7 @@ test('builds a redacted, bounded client error payload', () => {
 
   const naturalPayload = buildClientErrorPayload({
     message:
-      'Failed: password is hunter2 token is abc123 Bearer eyJ.token.sig Authorization: Bearer second.token access_token is abc123secret session id is sesssecret123 api key is apikeysecret123',
+      'Failed: password is hunter2 token is abc123 Bearer eyJ.token.sig Authorization: Bearer second.token access_token is abc123secret session id is sesssecret123 session token is sesssecret123 api key is apikeysecret123 secret key is secretkey12345 access key is accesskey12345',
     pathname: '/x?token=secret#frag',
     at: '2026-01-02T03:04:05.000Z',
     userAgent: 'Test UA',
@@ -293,8 +296,13 @@ test('builds a redacted, bounded client error payload', () => {
     'abc123secret',
     'session id',
     'sesssecret123',
+    'session token',
     'api key',
     'apikeysecret123',
+    'secret key',
+    'secretkey12345',
+    'access key',
+    'accesskey12345',
   ]) {
     expect(naturalSerialized).not.toContain(sensitive)
   }

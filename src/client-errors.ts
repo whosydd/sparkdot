@@ -35,7 +35,7 @@ const fragmentPattern = /[?#][^\s]*/g
 const emailPattern = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
 const bearerPattern = /\bBearer\s+[^\s,;]+/gi
 const sensitiveKeyPattern =
-  /\b(?:password|passwd|pwd|passphrase|secret|token|access[_\s-]?token|refresh[_\s-]?token|id[_\s-]?token|auth[_\s-]?token|api[_\s-]?key|session(?:[_\s-]*id)?|cookie|authorization|credentials?|private[_\s-]?key|client[_\s-]?secret)\b(?:\s*[:=]\s*|\s+(?:(?:is|was|are|were|equals?|is\s+equal\s+to)\s+)?)(?:Bearer\s+)?[^\s,;]+/gi
+  /\b(?:(?:access|refresh|id|auth|session|api|secret|private|client|public|signing|encryption|csrf|xsrf|webhook|database|db)[_\s-]+)?(?:passwords?|passwd|pwd|passphrase|api[_\s-]?key|session[_\s-]*id|tokens?|secrets?|keys?|cookies?|authorization|credentials?|sessions?)\b(?:\s*[:=]\s*|\s+(?:(?:is|was|are|were|equals?|is\s+equal\s+to)\s+)?)(?:Bearer\s+)?[^\s,;]+/gi
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
 
 export function sanitizeClientErrorMessage(message: string): string {
