@@ -60,7 +60,7 @@ export function NotFoundPage() {
 
 export function RouteErrorPage({ error }: ErrorComponentProps) {
   useEffect(() => {
-    reportClientError(error)
+    reportClientError(error, 'route-error')
   }, [error])
 
   return (

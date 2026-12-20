@@ -1,37 +1,32 @@
 import {
-  MAX_CLIENT_ERROR_MESSAGE_LENGTH,
-  MAX_CLIENT_ERROR_USER_AGENT_LENGTH,
-  sanitizeClientErrorMessage,
-  sanitizeClientErrorPathname,
-  sanitizeClientErrorUserAgent,
+  CLIENT_ERROR_KINDS,
+  CLIENT_ERROR_PATHNAMES,
+  CLIENT_ERROR_SOURCES,
   type ClientErrorReport,
 } from '../client-errors'
 
 const MAX_CLIENT_ERROR_BODY_BYTES = 2048
+const CLIENT_ERROR_FIELDS = ['source', 'kind', 'pathname', 'at'] as const
 const isoTimestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/
 
 function isIsoTimestamp(value: string): boolean {
   return isoTimestampPattern.test(value) && !Number.isNaN(Date.parse(value))
 }
 
+function isAllowedValue<T extends string>(values: readonly T[], value: unknown): value is T {
+  return typeof value === 'string' && (values as readonly string[]).includes(value)
+}
+
 function isClientErrorReport(value: unknown): value is ClientErrorReport {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const report = value as Record<string, unknown>
-  if (
-    typeof report.message !== 'string' ||
-    typeof report.pathname !== 'string' ||
-    typeof report.at !== 'string' ||
-    typeof report.userAgent !== 'string'
-  ) {
-    return false
-  }
-  if (report.message.length > MAX_CLIENT_ERROR_MESSAGE_LENGTH) return false
-  if (sanitizeClientErrorMessage(report.message) !== report.message) return false
-  if (sanitizeClientErrorPathname(report.pathname) !== report.pathname) return false
-  if (!report.pathname.startsWith('/')) return false
-  if (!isIsoTimestamp(report.at)) return false
-  if (report.userAgent.length > MAX_CLIENT_ERROR_USER_AGENT_LENGTH) return false
-  if (sanitizeClientErrorUserAgent(report.userAgent) !== report.userAgent) return false
+  const keys = Object.keys(report)
+  if (keys.length !== CLIENT_ERROR_FIELDS.length) return false
+  if (!CLIENT_ERROR_FIELDS.every((field) => keys.includes(field))) return false
+  if (!isAllowedValue(CLIENT_ERROR_SOURCES, report.source)) return false
+  if (!isAllowedValue(CLIENT_ERROR_KINDS, report.kind)) return false
+  if (!isAllowedValue(CLIENT_ERROR_PATHNAMES, report.pathname)) return false
+  if (typeof report.at !== 'string' || !isIsoTimestamp(report.at)) return false
   return true
 }
 
@@ -93,10 +88,10 @@ export async function handleClientErrorRequest(
   log(
     JSON.stringify({
       event: 'client_error',
-      message: payload.message,
+      source: payload.source,
+      kind: payload.kind,
       pathname: payload.pathname,
       at: payload.at,
-      userAgent: payload.userAgent,
     }),
   )
   return new Response(null, { status: 204 })
