@@ -12,6 +12,12 @@ function expectSecurityHeaders(headers: Record<string, string>, label: string) {
   expect(headers, label).toMatchObject(expectedHeaders)
 }
 
+function expectResponseHeaders(headers: Headers, label: string) {
+  for (const [name, value] of Object.entries(expectedHeaders)) {
+    expect(headers.get(name), `${label} ${name}`).toBe(value)
+  }
+}
+
 test.beforeEach(async ({ page }) => {
   await page.route('https://image.thum.io/**', (route) => route.abort())
 })
@@ -48,10 +54,7 @@ test('enables HSTS only for production HTTPS responses', () => {
 
   const productionHttps = withSecurityHeaders(new Response('ok', { status: 200 }), httpsRequest, true)
   expect(productionHttps.status).toBe(200)
-  expect(productionHttps.headers.get('x-content-type-options')).toBe('nosniff')
-  expect(productionHttps.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
-  expect(productionHttps.headers.get('permissions-policy')).toBe('camera=(), microphone=(), geolocation=()')
-  expect(productionHttps.headers.get('x-frame-options')).toBe('DENY')
+  expectResponseHeaders(productionHttps.headers, 'production HTTPS')
   expect(productionHttps.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains')
 
   const localHttps = withSecurityHeaders(new Response('ok', { status: 200 }), httpsRequest, false)
