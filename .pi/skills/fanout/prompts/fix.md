@@ -18,7 +18,7 @@
 修完必须验证：
 
 - `npx tsc --noEmit` 通过
-- 使用独立端口 `{{IMPL_PORT}}` 的未跟踪配置 `playwright.local.config.ts`（若不存在则按实现阶段规则创建，不要提交），跑全量 `npx playwright test --config playwright.local.config.ts` 通过
+- 按需运行相关单个测试文件或可复现检查；**不要运行全量 Playwright 套件**（控制器会在所有评审完成、提交 PR 前统一运行一次）。若需要单文件测试且缺少未跟踪配置 `playwright.local.config.ts`，按实现阶段规则使用独立端口 `{{IMPL_PORT}}` 创建（不要提交）
 - 追加一个 conventional commit（英文 type + subject，body 说明 why）；不要 amend 之前的提交
 - 不 push、不开 PR、不关 issue
 

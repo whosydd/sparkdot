@@ -21,7 +21,7 @@
 - 不做无关重构，不越界改其他功能
 - 修完必须验证：
   - `npx tsc --noEmit` 通过
-  - 使用独立端口 `{{IMPL_PORT}}` 的未跟踪 `playwright.local.config.ts`（若不存在或缺失则按实现阶段规则创建，不要提交）跑全量 `npx playwright test --config playwright.local.config.ts` 通过
+  - 按需针对失败项运行相关单个测试文件（使用独立端口 `{{IMPL_PORT}}` 的未跟踪 `playwright.local.config.ts`，若不存在则按实现阶段规则创建，不要提交）；**不要运行全量 Playwright 套件**，推送后由 GitHub CI `verify` 重新运行全量测试
 - 完成后追加一个 conventional commit（英文 type + subject，body 说明 why）；不要 amend 之前的提交
 - 不要 push、不要开或合并 PR、不要关 issue；由主会话负责推送更新 PR
 - 逐条用中文汇报处理结果，最后单独一行写 `PR_FIX_DONE`
