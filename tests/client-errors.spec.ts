@@ -253,6 +253,22 @@ test('writes a structured client_error log only for valid client error reports',
     { ...validPayload, message: '<password> is anglesecret123' },
     { ...validPayload, message: 'token.value: dotvaluesecret123' },
     { ...validPayload, message: 'password.value is dotvaluesecret123' },
+    { ...validPayload, message: 'Authorization: Digest digestsecret123' },
+    { ...validPayload, message: 'Authorization: Token tokensecret123' },
+    { ...validPayload, message: 'Authorization: Negotiate negotiatesecret123' },
+    { ...validPayload, message: 'password.current: currentsecret123' },
+    { ...validPayload, message: 'token.expiresAt: expiresecret123' },
+    { ...validPayload, message: 'token2.value3: compoundsecret123' },
+    { ...validPayload, message: 'password.value1.extra: extrsecret123' },
+    { ...validPayload, message: 'password => arrowsecret123' },
+    { ...validPayload, message: 'password -> arrowrightsecret123' },
+    { ...validPayload, message: '{"password": "hunter secret123"}' },
+    { ...validPayload, message: '~~password~~ is tildesecret123' },
+    { ...validPayload, message: '/password/ is slashsecret123' },
+    { ...validPayload, message: '|password| is pipesecret123' },
+    { ...validPayload, message: 'password; is semisecret123' },
+    { ...validPayload, message: 'auth: authsecret123' },
+    { ...validPayload, message: 'jwt is jwtsecret123' },
     { ...validPayload, pathname: '/x?token=secret' },
     { ...validPayload, pathname: '/x#fragment' },
     { ...validPayload, pathname: '/user@example.com' },
@@ -383,5 +399,35 @@ test('builds a redacted, bounded client error payload', () => {
     'dotvaluesecret123',
   ]) {
     expect(expandedSerialized).not.toContain(sensitive)
+  }
+
+  const edgeCases = [
+    ['Authorization: Digest digestsecret123', 'digestsecret123'],
+    ['Authorization: Token tokensecret123', 'tokensecret123'],
+    ['Authorization: Negotiate negotiatesecret123', 'negotiatesecret123'],
+    ['password.current: currentsecret123', 'currentsecret123'],
+    ['token.expiresAt: expiresecret123', 'expiresecret123'],
+    ['token2.value3: compoundsecret123', 'compoundsecret123'],
+    ['password.value1.extra: extrsecret123', 'extrsecret123'],
+    ['password => arrowsecret123', 'arrowsecret123'],
+    ['password -> arrowrightsecret123', 'arrowrightsecret123'],
+    ['{"password": "hunter secret123"}', 'hunter secret123'],
+    ['~~password~~ is tildesecret123', 'tildesecret123'],
+    ['/password/ is slashsecret123', 'slashsecret123'],
+    ['|password| is pipesecret123', 'pipesecret123'],
+    ['password; is semisecret123', 'semisecret123'],
+    ['auth: authsecret123', 'authsecret123'],
+    ['jwt is jwtsecret123', 'jwtsecret123'],
+  ] as const
+  for (const [message, sensitive] of edgeCases) {
+    const serializedEdge = JSON.stringify(
+      buildClientErrorPayload({
+        message,
+        pathname: '/',
+        at: '2026-01-02T03:04:05.000Z',
+        userAgent: 'Test UA',
+      }),
+    )
+    expect(serializedEdge, message).not.toContain(sensitive)
   }
 })
