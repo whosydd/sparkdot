@@ -33,6 +33,28 @@ type ClientErrorReportInput = {
 const redacted = '[redacted]'
 const fragmentPattern = /[?#][^\s]*/g
 const emailPattern = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
+const chineseStemSource = [
+  '密码',
+  '密碼',
+  '口令',
+  '令牌',
+  '验证码',
+  '驗證碼',
+  '密钥',
+  '密鑰',
+  '私钥',
+  '私鑰',
+  '凭证',
+  '憑證',
+  '凭据',
+  '憑據',
+  '授权码',
+  '授權碼',
+  '助记词',
+  '助記詞',
+  '会话',
+  '會話',
+].join('|')
 const sensitiveStemSource = [
   'passwords?',
   'passphrase',
@@ -78,20 +100,13 @@ const sensitiveStemSource = [
   'seed',
   'ticket',
   'assertion',
+  'digest',
+  'pepper',
+  'accesscode',
+  'verificationcode',
   'local[_\\s-]*storage',
   'session[_\\s-]*storage',
-  '密码',
-  '密碼',
-  '口令',
-  '令牌',
-  '验证码',
-  '密钥',
-  '私钥',
-  '凭证',
-  '凭据',
-  '授权码',
-  '助记词',
-  '会话',
+  chineseStemSource,
 ].join('|')
 const sensitiveStemPattern = new RegExp(sensitiveStemSource, 'i')
 const quotedValueSource = '(?:"[^"]*"|\'[^\']*\'|`[^`]*`|[^\\s,;]+(?:\\s+[^\\s,;]+)*)'
@@ -105,13 +120,15 @@ const authSchemePattern =
 const brandedAuthSchemePattern =
   /\b(?:(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z]{3,}[A-Za-z0-9]*|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)\s+(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+)/g
 const arbitraryAuthSchemePattern =
-  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>@_\x2f-]+(?:(?:"[^"]*"|'[^']*'|`[^`]*`)|(?:[^\s,;]*(?:secret|token|tkn|pass|key|cookie|cred|session|auth|jwt|otp|pin|nonce|sig|refresh|2fa|saml|salt|hash|psk|seed|ticket|assertion)[^\s,;]*)|(?=[^\s,;]*\d)(?![^\s,;]*\d+\.\d+)[^\s,;]+|[A-Za-z][A-Za-z0-9_.-]{7,}(?=\s|$))/gi
+  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>@_\x2f~+%*(<-]+(?:(?:"[^"]*"|'[^']*'|`[^`]*`)|(?:[^\s,;]*(?:secret|token|tkn|pass|key|cookie|cred|session|auth|jwt|otp|pin|nonce|sig|refresh|2fa|saml|salt|hash|psk|seed|ticket|assertion|digest|pepper|accesscode|verificationcode)[^\s,;]*)|(?=[^\s,;]*\d)(?![^\s,;]*\d+\.\d+)[^\s,;]+|[A-Za-z][A-Za-z0-9_.-]{6,}(?=\s|$))/gi
 const mixedCaseAuthSchemePattern =
-  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>@_\x2f-]+(?=[^\s,;]*[a-z])(?=[^\s,;]*[A-Z][^\s,;]*[A-Z])[^\s,;]+/g
+  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>@_\x2f~+%*(<-]+(?=[^\s,;]*[a-z])(?=[^\s,;]*[A-Z][^\s,;]*[A-Z])[^\s,;]+/g
 const titleCaseAuthSchemePattern =
-  /\b[A-Z][A-Za-z0-9_-]{4,}[\s:=|>@_\x2f-]+(?:[A-Za-z][A-Za-z0-9_.-]{6,}(?=\s|$)|(?:[a-z]{2,}\s+)+[a-z]{2,}(?=\s|$))/g
-const chineseSensitiveLabelPattern =
-  /(?:密码|密碼|口令|令牌|验证码|密钥|私钥|凭证|凭据|授权码|助记词|会话)(?:[\s:：=,;]*是[\s:：=,;]*|[\s:：=,;]+)?(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+(?:\s+[^\s,;]+)*)/g
+  /\b[A-Z][A-Za-z0-9_-]{4,}[\s:=|>@_\x2f~+%*(<-]+(?:[A-Za-z][A-Za-z0-9_.-]{6,}(?![\w.-])|(?:[a-z]{2,}\s+)+[a-z]{2,}(?=\s|$))/g
+const chineseSensitiveLabelPattern = new RegExp(
+  `(?:${chineseStemSource})['"\\x60\\]\\)}】》]*[\\s:：=,;]*(?:是[\\s:：=,;]*)?(?:"[^"]*"|'[^']*'|\\x60[^\\x60]*\\x60|[^\\s,;]+(?:\\s+[^\\s,;]+)*)`,
+  'g',
+)
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
 
 function normalizeSensitiveToken(token: string): string {

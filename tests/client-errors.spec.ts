@@ -75,15 +75,15 @@ test('deduplicates identical errors and caps reporting at three per page session
       window.dispatchEvent(new ErrorEvent('error', { message, error: new Error(message) }))
     }, message)
 
-  await dispatchError('first failure')
-  await dispatchError('first failure')
-  await dispatchError('second failure')
-  await dispatchError('third failure')
-  await dispatchError('fourth failure')
+  await dispatchError('error one')
+  await dispatchError('error one')
+  await dispatchError('error two')
+  await dispatchError('error three')
+  await dispatchError('error four')
 
   await expect.poll(() => reports.length).toBe(3)
   await page.waitForTimeout(250)
-  expect(reports.map((report) => report.body.message)).toEqual(['first failure', 'second failure', 'third failure'])
+  expect(reports.map((report) => report.body.message)).toEqual(['error one', 'error two', 'error three'])
   expect(reports.every((report) => report.body.pathname === '/')).toBe(true)
 })
 
@@ -415,6 +415,32 @@ test('writes a structured client_error log only for valid client error reports',
     { ...validPayload, message: '密碼: abcdefghij' },
     { ...validPayload, message: '密码,abcdefghij' },
     { ...validPayload, message: '密码;abcdefghij' },
+    { ...validPayload, message: 'scheme abcdefg' },
+    { ...validPayload, message: 'scheme Abcdefg' },
+    { ...validPayload, message: 'myScheme abcdefg' },
+    { ...validPayload, message: 'Scheme abcdefghij,' },
+    { ...validPayload, message: 'Scheme abcdefghij;' },
+    { ...validPayload, message: 'Scheme abcdefghij)' },
+    { ...validPayload, message: 'Scheme abcdefghij!' },
+    { ...validPayload, message: 'Scheme abcdefghij:' },
+    { ...validPayload, message: 'Scheme~abcdefghij' },
+    { ...validPayload, message: 'Scheme+abcdefghij' },
+    { ...validPayload, message: 'Scheme%abcdefghij' },
+    { ...validPayload, message: 'Scheme*abcdefghij' },
+    { ...validPayload, message: 'Scheme(abcdefghij' },
+    { ...validPayload, message: 'Scheme<abcdefghij' },
+    { ...validPayload, message: 'mydigestvalue' },
+    { ...validPayload, message: 'mypeppervalue' },
+    { ...validPayload, message: 'accesscodevalue' },
+    { ...validPayload, message: 'verificationcodevalue' },
+    { ...validPayload, message: '驗證碼: abcdefghij' },
+    { ...validPayload, message: '密鑰: abcdefghij' },
+    { ...validPayload, message: '憑證: abcdefghij' },
+    { ...validPayload, message: '憑據: abcdefghij' },
+    { ...validPayload, message: '授權碼: abcdefghij' },
+    { ...validPayload, message: '助記詞: abcdefghij' },
+    { ...validPayload, message: '私鑰: abcdefghij' },
+    { ...validPayload, message: '{"密码":"abcdefghij"}' },
     { ...validPayload, pathname: '/x?token=secret' },
     { ...validPayload, pathname: '/x#fragment' },
     { ...validPayload, pathname: '/user@example.com' },
@@ -708,6 +734,32 @@ test('builds a redacted, bounded client error payload', () => {
     ['密碼: abcdefghij', 'abcdefghij'],
     ['密码,abcdefghij', 'abcdefghij'],
     ['密码;abcdefghij', 'abcdefghij'],
+    ['scheme abcdefg', 'abcdefg'],
+    ['scheme Abcdefg', 'Abcdefg'],
+    ['myScheme abcdefg', 'abcdefg'],
+    ['Scheme abcdefghij,', 'abcdefghij'],
+    ['Scheme abcdefghij;', 'abcdefghij'],
+    ['Scheme abcdefghij)', 'abcdefghij'],
+    ['Scheme abcdefghij!', 'abcdefghij'],
+    ['Scheme abcdefghij:', 'abcdefghij'],
+    ['Scheme~abcdefghij', 'abcdefghij'],
+    ['Scheme+abcdefghij', 'abcdefghij'],
+    ['Scheme%abcdefghij', 'abcdefghij'],
+    ['Scheme*abcdefghij', 'abcdefghij'],
+    ['Scheme(abcdefghij', 'abcdefghij'],
+    ['Scheme<abcdefghij', 'abcdefghij'],
+    ['mydigestvalue', 'mydigestvalue'],
+    ['mypeppervalue', 'mypeppervalue'],
+    ['accesscodevalue', 'accesscodevalue'],
+    ['verificationcodevalue', 'verificationcodevalue'],
+    ['驗證碼: abcdefghij', 'abcdefghij'],
+    ['密鑰: abcdefghij', 'abcdefghij'],
+    ['憑證: abcdefghij', 'abcdefghij'],
+    ['憑據: abcdefghij', 'abcdefghij'],
+    ['授權碼: abcdefghij', 'abcdefghij'],
+    ['助記詞: abcdefghij', 'abcdefghij'],
+    ['私鑰: abcdefghij', 'abcdefghij'],
+    ['{"密码":"abcdefghij"}', 'abcdefghij'],
   ] as const
   for (const [message, sensitive] of edgeCases) {
     const serializedEdge = JSON.stringify(
