@@ -12,7 +12,7 @@ Status: Gate A is implemented by the project-local `prepare-tickets` wrapper ski
 | Spec/PRD and ticket readiness gate | `prepare-tickets` wrapper skill (Jev Gate A) + repo labels | Wraps `to-spec` / `to-tickets`: drafts first, judges with Jev, publishes only after the gate passes. |
 | Parallel issue delivery | `fanout` (`.pi/skills/fanout`) | The only orchestrator from issue to PR. One issue = one worktree + one Rex tab. |
 | Implementation discipline | `karpathy-guidelines`, matt `implement` / `tdd` | Fanout's implement prompt overrides the parts that assume a live user. |
-| Local review | matt `code-review` two axes launched from the fanout review pane | Standards and Spec run as two separate fresh headless pi processes. |
+| Local review | matt `code-review` two axes launched directly by the controller | Standards and Spec run as two separate fresh headless `pi -p` processes; no review pane, progress printed in the control pane. |
 | Review finding triage | Jev Gate B | Separates blocking findings, notes, and human decisions before relaying fixes. |
 | GitHub gate | `verify` and `claude-review`, auto-merge, `PR closeout` | Final-state gate runs on the pushed commit. |
 | Closeout | `pr-watch.sh` + `pr-closeout.sh` + GitHub `PR closeout` workflow | Existing flow in `docs/agents/ci.md` and `docs/agents/pr-closeout.md`. |
@@ -43,26 +43,26 @@ Status: Gate A is implemented by the project-local `prepare-tickets` wrapper ski
 
 The implement prompt follows matt `implement` plus `karpathy-guidelines`, with these explicit overrides:
 
-- **No self-review tail.** Matt `implement` ends by calling `code-review`; skip that because the fanout controller launches the review pane with two headless axis processes after the first commit. Do not open PRs or close issues from the pane.
+- **No self-review tail.** Matt `implement` ends by calling `code-review`; skip that because the fanout controller launches two headless axis processes directly after the first commit. Do not open PRs or close issues from the pane.
 - **No blocking on the human.** Karpathy's "ask when uncertain" and matt `tdd`'s "confirm seams with the user" cannot run in an async pane. Treat the issue text, existing tests, and repo docs as the pre-agreed seams; record assumptions in the commit body or fix report; list unresolved product choices instead of waiting.
-- **Test policy.** Prefer the narrowest executable check; if a regression test path is impractical, use the closest runnable verification instead of inventing brittle tests. Before finishing, `npx tsc --noEmit` and the full Playwright suite still run on the isolated port.
+- **Test policy.** Prefer the narrowest executable check; if a regression test path is impractical, use the closest runnable verification instead of inventing brittle tests. Implement and fix panes run `npx tsc --noEmit` and targeted checks only; the full Playwright suite runs once in the controller after all reviews reach zero findings and before the PR is opened (using the isolated-port `playwright.local.config.ts`).
 - **Scope.** Issue scope, repo docs, and `AGENTS.md` win over refactoring impulses. Fix a root cause when it is inside the issue; do not broaden into unrelated refactors.
 
 ### 4. Local review and fix loop
 
-- Round 1 starts after the first commit; both axes use the unmodified matt `code-review` skill, Standards and Spec in two separate fresh headless pi processes launched from one review pane. Each round is a new set of processes, max 3 rounds by default.
+- Round 1 starts after the first commit; both axes use the unmodified matt `code-review` skill, with Standards and Spec in two separate fresh headless `pi -p` processes launched directly by the controller (no review pane), with periodic progress lines and per-axis headless logs under the ticket state dir. Each round is a new set of processes, max 3 rounds by default.
 - Align the local report contract with `.github/claude-review-prompt.md`: every finding carries `[blocking]`, `[note]`, or `[decision]`; `FINDINGS:` counts blocking findings only; notes and decisions go in separate sections. Decisions include the product/design choice needed.
 - Jev Gate B classifies untagged or borderline findings before the controller builds `fix-r<r>.md`.
 - Controller behavior:
   - blocking findings → relay to the implementation pane, then re-review;
   - notes → keep in the report and surface to the user/PR, do not spend a fix round;
   - decision findings → terminal `unresolved` for the maintainer, do not auto-fix;
-  - zero blocking and zero decisions → `clean`, with notes attached.
+  - zero blocking and zero decisions → run the full Playwright suite once; pass → `clean` with notes attached, fail → `failed-final-test` with `${state_dir}/final-test.log` and no PR.
 - Keep every raw review report and Jev decision file; Jev never rewrites reviewer text.
 
 ### 5. PR, GitHub gate, closeout
 
-- On `status=clean`, the main session pushes, writes the PR body with matt `pr`, opens the PR with `Closes #<n>`, enables auto-merge, and starts `pr-watch.sh` in the existing control pane.
+- On `status=clean` (including a passing `final-test.log`), the main session pushes, writes the PR body with matt `pr`, opens the PR with `Closes #<n>`, enables auto-merge, and starts `pr-watch.sh` in the existing control pane.
 - `verify` and `claude-review` remain required. The final gate should use a different model from the local reviewers: `.pi/fanout.json` currently uses `muse-ember-1.1` at `max` on both local axes, and `CLAUDE_REVIEW_MODEL` is also `muse-ember-1.1`. Pick a different available model (for example `kimi-k3.1-pro` or `glm-5.4`) for `claude-review` and keep its prompt lean.
 - PR failures return to the implementation pane through `render-pr-fix.sh`; only blocking failures are relayed. Merge and local closeout follow `docs/agents/pr-closeout.md`.
 

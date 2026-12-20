@@ -21,4 +21,4 @@
 - 只在当前 worktree 内操作；`main` 只是 diff 基线
 - 禁止 `cd` 到主仓库；需要基线内容时用 `git show main:<path>`
 - 只读评审：除本报告文件与（可选的、未跟踪的）`playwright.review.config.ts` 外，不创建或修改任何文件；禁止 `git commit`、`git push`、开或合并 PR、关 issue
-- 不要重复实现/修复 pane 已经跑过的验证：它已在本地跑过 `npx tsc --noEmit` 与全量 `npx playwright test`（CI 的 `verify` 还会再跑）。评审以静态阅读 diff/源码/规范/spec 为主；确需实证某个具体行为时才运行测试，且最多跑单个相关测试文件（`npx playwright test <单文件> --config playwright.review.config.ts`），使用独立端口 `{{REVIEW_PORT}}` 的未跟踪 `playwright.review.config.ts`，不要跑全量套件、不要改 tracked 文件
+- 实现/修复 pane 只跑过 `npx tsc --noEmit` 与必要的针对性检查；全量 Playwright 由控制器在所有评审完成、提交 PR 前统一跑一次（CI 的 `verify` 还会再跑）。评审以静态阅读 diff/源码/规范/spec 为主；确需实证某个具体行为时才运行测试，且最多跑单个相关测试文件（`npx playwright test <单文件> --config playwright.review.config.ts`），使用独立端口 `{{REVIEW_PORT}}` 的未跟踪 `playwright.review.config.ts`，不要跑全量套件、不要改 tracked 文件

@@ -4,8 +4,8 @@
 #
 # Responsibilities:
 #   1. Wait for the first implementation commit on the ticket branch.
-#   2. Spawn a fresh review pane in the same tab for each round
-#      (pi: one coordinator pane + two headless pi axis processes; Claude Code: one pane).
+#   2. For each round: pi engine runs two headless pi processes directly
+#      from the controller; Claude Code uses one review pane.
 #   3. Wait for the report file, parse its final FINDINGS line.
 #   4. Relay findings to the implementation pane for fixes, then re-review.
 #   5. Write final.txt + done marker and print the final conclusion.
@@ -34,12 +34,14 @@ NOTIFY_BLOCK=""
 MAX_ROUNDS=3
 FIRST_COMMIT_TIMEOUT=${FIRST_COMMIT_TIMEOUT:-5400}
 REVIEW_TIMEOUT=${REVIEW_TIMEOUT:-2700}
+REVIEW_PROGRESS_INTERVAL=${REVIEW_PROGRESS_INTERVAL:-30}
 FIX_TIMEOUT=${FIX_TIMEOUT:-3600}
 COMMIT_POLL=${COMMIT_POLL:-15}
 REPORT_POLL=${REPORT_POLL:-5}
 FIX_POLL=${FIX_POLL:-5}
 REVIEW_BLOCK=""
 SPLIT_BLOCK=""
+FINAL_TEST_LOG=""
 REVIEW_ENGINE=${REVIEW_ENGINE:-pi}
 STANDARDS_MODEL=${STANDARDS_MODEL:-opencode-go/muse-ember-1.1}
 SPEC_MODEL=${SPEC_MODEL:-opencode-go/muse-ember-1.1}
@@ -114,6 +116,10 @@ if [ -z "$TICKET" ] || [ -z "$WORKTREE" ] || [ -z "$BRANCH" ] || [ -z "$IMPL_BLO
   usage >&2
   exit 2
 fi
+
+case "$REVIEW_PROGRESS_INTERVAL" in
+  ''|*[!0-9]*|0) REVIEW_PROGRESS_INTERVAL=30 ;;
+esac
 
 case "$MAX_ROUNDS" in
   ''|*[!0-9]*)
@@ -230,16 +236,14 @@ render_review_prompt() {
     local runner_pid="${STATE_DIR}/review-r${round}.runner.pid"
     local headless_done="${STATE_DIR}/review-r${round}.headless.done"
     local headless_error="${STATE_DIR}/review-r${round}.headless.error"
-    local orchestrator_prompt="${STATE_DIR}/review-r${round}.orchestrator.prompt"
     local runner_tpl="${PROMPTS_DIR}/review-headless.sh"
-    local orchestrator_tpl="${PROMPTS_DIR}/review-orchestrator.md"
-    for tpl in "$runner_tpl" "$orchestrator_tpl"; do
-      if [ ! -f "$tpl" ]; then
-        log "找不到评审模板：${tpl}"
-        return 1
-      fi
-    done
-    rm -f "$runner" "$runner_log" "$runner_pid" "$headless_done" "$headless_error" "$orchestrator_prompt"
+    if [ ! -f "$runner_tpl" ]; then
+      log "找不到评审模板：${runner_tpl}"
+      return 1
+    fi
+    rm -f "$runner" "$runner_log" "$runner_pid" "$headless_done" "$headless_error" \
+      "${STATE_DIR}/review-r${round}.standards.headless.log" \
+      "${STATE_DIR}/review-r${round}.spec.headless.log"
     local headless_timeout="$REVIEW_TIMEOUT"
     case "$headless_timeout" in
       ''|*[!0-9]*) headless_timeout=2700 ;;
@@ -258,15 +262,7 @@ render_review_prompt() {
       -e "s|{{STANDARDS_THINKING}}|${STANDARDS_THINKING}|g" \
       -e "s|{{SPEC_THINKING}}|${SPEC_THINKING}|g" \
       "$runner_tpl" > "$runner"
-    sed \
-      -e "s|{{TICKET}}|${TICKET}|g" \
-      -e "s|{{ROUND}}|${round}|g" \
-      -e "s|{{WORKTREE}}|${WORKTREE}|g" \
-      -e "s|{{RUNNER_PATH}}|${runner}|g" \
-      -e "s|{{RUNNER_LOG}}|${runner_log}|g" \
-      -e "s|{{RUNNER_PID_FILE}}|${runner_pid}|g" \
-      -e "s|{{ERROR_PATH}}|${headless_error}|g" \
-      "$orchestrator_tpl" > "$orchestrator_prompt"
+    chmod +x "$runner" 2>/dev/null || true
     return 0
   fi
   local prompt="${STATE_DIR}/review-r${round}.prompt"
@@ -312,10 +308,10 @@ split_review_pane() { # $1 anchor block, $2 direction, $3 ratio, $4 label, $5 sh
   return 0
 }
 
-start_review_panes() {
+start_review() {
   local round="$1"
-  close_review_panes
   if [ "$REVIEW_ENGINE" = "claude" ]; then
+    close_review_panes
     local prompt="${STATE_DIR}/review-r${round}.prompt"
     local label="review-${TICKET}-r${round}"
     local sh_cmd="exec claude --dangerously-skip-permissions \"\$(cat '${prompt}')\""
@@ -324,12 +320,17 @@ start_review_panes() {
     log "已启动第 ${round} 轮评审 pane（${REVIEW_BLOCK}，label ${label}）。"
     return 0
   fi
-  local orchestrator_prompt="${STATE_DIR}/review-r${round}.orchestrator.prompt"
-  local label="review-${TICKET}-r${round}"
-  local sh_cmd="exec pi --approve --thinking low --name ${label} \"\$(cat '${orchestrator_prompt}')\""
-  split_review_pane "$IMPL_BLOCK" right 45 "$label" "$sh_cmd" || return 1
-  REVIEW_BLOCK="$SPLIT_BLOCK"
-  log "已启动第 ${round} 轮评审 pane（${REVIEW_BLOCK}，label ${label}，内含双轴无头 pi 子进程）。"
+  local runner="${STATE_DIR}/run-review-r${round}.sh"
+  local runner_log="${STATE_DIR}/review-r${round}.runner.log"
+  local runner_pid_file="${STATE_DIR}/review-r${round}.runner.pid"
+  if [ ! -f "$runner" ]; then
+    log "找不到无头评审运行器：${runner}"
+    return 1
+  fi
+  nohup bash "$runner" > "$runner_log" 2>&1 < /dev/null &
+  local runner_pid=$!
+  printf '%s\n' "$runner_pid" > "$runner_pid_file" 2>/dev/null || true
+  log "已由控制器直接启动第 ${round} 轮 Pi 无头双轴评审（pid=${runner_pid}；日志：${STATE_DIR}/review-r${round}.{standards,spec}.headless.log）。"
   return 0
 }
 
@@ -362,8 +363,21 @@ wait_review_report() {
       if [ $(( now - started )) -ge "$timeout" ]; then
         return 2
       fi
-      if [ $(( now - last_log )) -ge 300 ]; then
-        log "等待无头评审完成（Standards/Spec 并行中，已等待 $(( (now - started) / 60 )) 分钟）..."
+      if [ $(( now - last_log )) -ge "$REVIEW_PROGRESS_INTERVAL" ]; then
+        local elapsed=$(( now - started ))
+        local elapsed_text="${elapsed}秒"
+        if [ "$elapsed" -ge 60 ]; then
+          elapsed_text="$(( elapsed / 60 ))分$(( elapsed % 60 ))秒"
+        fi
+        local standards_status="运行中"
+        local spec_status="运行中"
+        if [ -f "${STATE_DIR}/review-r${round}.standards.md" ]; then
+          standards_status="报告已写出"
+        fi
+        if [ -f "${STATE_DIR}/review-r${round}.spec.md" ]; then
+          spec_status="报告已写出"
+        fi
+        log "第 ${round}/${MAX_ROUNDS} 轮无头评审进行中（已等待 ${elapsed_text}；Standards=${standards_status}，Spec=${spec_status}）..."
         last_log="$now"
       fi
       sleep "$REPORT_POLL"
@@ -503,6 +517,29 @@ wait_fix_done() {
   done
 }
 
+run_final_test() {
+  local config="$WORKTREE/playwright.local.config.ts"
+  local log_file="${STATE_DIR}/final-test.log"
+  FINAL_TEST_LOG="$log_file"
+  : > "$log_file" 2>/dev/null || true
+  if [ ! -f "$config" ]; then
+    printf 'missing local Playwright config: %s\n' "$config" > "$log_file"
+    log "提交 PR 前最终 Playwright 测试失败：缺少 ${config}。"
+    return 1
+  fi
+  log "所有评审已通过（FINDINGS=0），开始提交 PR 前最终 Playwright 全量测试（只跑一次，日志：${log_file}）。"
+  local rc=0
+  ( cd "$WORKTREE" && npx playwright test --config playwright.local.config.ts ) > "$log_file" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    log "提交 PR 前最终 Playwright 测试失败（rc=${rc}），日志：${log_file}"
+    tail -n 80 "$log_file" | while IFS= read -r line; do log "  ${line}"; done
+    return 1
+  fi
+  log "提交 PR 前最终 Playwright 测试通过。"
+  tail -n 20 "$log_file" | while IFS= read -r line; do log "  ${line}"; done
+  return 0
+}
+
 write_final() {
   local status="$1"
   local rounds="$2"
@@ -513,6 +550,9 @@ write_final() {
     printf 'status=%s\n' "$status"
     printf 'rounds=%s\n' "$rounds"
     printf 'report=%s\n' "$report"
+    if [ -n "${FINAL_TEST_LOG:-}" ]; then
+      printf 'final_test_log=%s\n' "$FINAL_TEST_LOG"
+    fi
     printf 'findings=%s\n' "$findings"
     printf 'branch=%s\n' "$BRANCH"
     printf 'worktree=%s\n' "$WORKTREE"
@@ -587,7 +627,7 @@ while [ "$round" -le "$MAX_ROUNDS" ]; do
   fi
   report="${STATE_DIR}/review-r${round}.md"
   log "--- 第 ${round}/${MAX_ROUNDS} 轮评审开始 ---"
-  if ! start_review_panes "$round"; then
+  if ! start_review "$round"; then
     write_final "error-starting-review" "$round" "unknown" "${last_report:-}"
     exit 1
   fi
@@ -619,6 +659,10 @@ while [ "$round" -le "$MAX_ROUNDS" ]; do
   last_report="$report"
   log "第 ${round} 轮评审完成：FINDINGS=${findings}，report=${report}"
   if [ "$findings" -eq 0 ]; then
+    if ! run_final_test; then
+      write_final "failed-final-test" "$round" "0" "$report"
+      exit 1
+    fi
     write_final "clean" "$round" "0" "$report"
     exit 0
   fi

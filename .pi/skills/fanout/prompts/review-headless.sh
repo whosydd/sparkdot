@@ -1,6 +1,6 @@
 #!/bin/bash
 # Generated per round by ticket-control.sh (macOS bash 3.2 compatible).
-# Runs the two Pi headless review axes in parallel and records done/error markers.
+# Runs the two Pi headless review axes in parallel.
 
 set -u
 
@@ -49,6 +49,7 @@ for prompt_file in "$STANDARDS_PROMPT" "$SPEC_PROMPT"; do
 done
 
 log "headless review started: ticket=${TICKET} round=${ROUND} standards=${STANDARDS_MODEL}/${STANDARDS_THINKING} spec=${SPEC_MODEL}/${SPEC_THINKING}"
+log "logs: ${STANDARDS_LOG} | ${SPEC_LOG}"
 
 env -u REX_BLOCK -u REX_SESSION \
   pi -p --approve --no-session --no-extensions --no-mcp --exclude-tools edit \
@@ -83,7 +84,7 @@ while :; do
     kill -KILL "$pid_std" "$pid_spec" 2>/dev/null || true
     wait "$pid_std" 2>/dev/null || true
     wait "$pid_spec" 2>/dev/null || true
-    write_error "timeout after ${REVIEW_TIMEOUT}s"
+    write_error "timeout after ${REVIEW_TIMEOUT}s; logs: $STANDARDS_LOG | $SPEC_LOG"
     exit 1
   fi
   sleep 2
@@ -99,11 +100,11 @@ fi
 
 for report in "$STANDARDS_REPORT" "$SPEC_REPORT"; do
   if [ ! -s "$report" ]; then
-    write_error "missing or empty report: $report"
+    write_error "missing or empty report: $report; logs: $STANDARDS_LOG | $SPEC_LOG"
     exit 1
   fi
   if ! tr -d '\r' < "$report" | grep -Eq 'FINDINGS:[[:space:]]*[0-9]+'; then
-    write_error "report missing FINDINGS line: $report"
+    write_error "report missing FINDINGS line: $report; logs: $STANDARDS_LOG | $SPEC_LOG"
     exit 1
   fi
 done
