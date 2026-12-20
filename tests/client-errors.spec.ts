@@ -1,0 +1,228 @@
+import { expect, test, type Page } from '@playwright/test'
+import { buildClientErrorPayload } from '../src/client-errors'
+import { handleClientErrorRequest } from '../src/server/client-errors'
+
+type CapturedReport = {
+  method: string
+  body: Record<string, unknown>
+  raw: string
+}
+
+async function captureClientErrorReports(page: Page): Promise<CapturedReport[]> {
+  const reports: CapturedReport[] = []
+  await page.route('**/api/client-errors', async (route) => {
+    const request = route.request()
+    reports.push({
+      method: request.method(),
+      body: request.postDataJSON() as Record<string, unknown>,
+      raw: request.postData() ?? '',
+    })
+    await route.fulfill({ status: 204 })
+  })
+  return reports
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.route('https://image.thum.io/**', (route) => route.abort())
+})
+
+test('reports global errors and unhandled rejections as a minimal redacted payload', async ({ page }) => {
+  const reports = await captureClientErrorReports(page)
+  await page.goto('/?email=user@example.com&token=secret-token#frag', { waitUntil: 'networkidle' })
+  const userAgent = await page.evaluate(() => navigator.userAgent)
+
+  await page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error(
+        'Boom for user@example.com at /submit?email=user@example.com&token=secret-token#frag password=hunter2',
+      )
+    }, 0)
+  })
+  await expect.poll(() => reports.length).toBe(1)
+
+  await page.evaluate(() => {
+    void Promise.reject(new Error('Rejected for user@example.com token=secret-token'))
+  })
+  await expect.poll(() => reports.length).toBe(2)
+
+  const [globalError, rejection] = reports
+  expect(globalError.method).toBe('POST')
+  expect(Object.keys(globalError.body).sort()).toEqual(['at', 'message', 'pathname', 'userAgent'])
+  expect(globalError.body.pathname).toBe('/')
+  expect(globalError.body.userAgent).toBe(userAgent.slice(0, 300))
+  expect(typeof globalError.body.at).toBe('string')
+  expect(new Date(globalError.body.at as string).toISOString()).toBe(globalError.body.at)
+  expect(globalError.body.message).toContain('Boom for')
+  expect(String(globalError.body.message).length).toBeLessThanOrEqual(500)
+
+  for (const raw of [globalError.raw, rejection.raw]) {
+    expect(raw).not.toContain('user@example.com')
+    expect(raw).not.toContain('secret-token')
+    expect(raw).not.toContain('hunter2')
+    expect(raw).not.toContain('email=')
+    expect(raw).not.toContain('token=')
+  }
+  expect(rejection.body.pathname).toBe('/')
+  expect(rejection.body.message).toContain('Rejected for')
+})
+
+test('deduplicates identical errors and caps reporting at three per page session', async ({ page }) => {
+  const reports = await captureClientErrorReports(page)
+  await page.goto('/', { waitUntil: 'networkidle' })
+
+  const dispatchError = (message: string) =>
+    page.evaluate((message) => {
+      window.dispatchEvent(new ErrorEvent('error', { message, error: new Error(message) }))
+    }, message)
+
+  await dispatchError('first failure')
+  await dispatchError('first failure')
+  await dispatchError('second failure')
+  await dispatchError('third failure')
+  await dispatchError('fourth failure')
+
+  await expect.poll(() => reports.length).toBe(3)
+  await page.waitForTimeout(250)
+  expect(reports.map((report) => report.body.message)).toEqual(['first failure', 'second failure', 'third failure'])
+  expect(reports.every((report) => report.body.pathname === '/')).toBe(true)
+})
+
+test('leaves the page unaffected and does not recurse when reporting fails', async ({ page }) => {
+  let requests = 0
+  await page.route('**/api/client-errors', async (route) => {
+    requests += 1
+    await route.fulfill({ status: 500, contentType: 'text/plain', body: 'Logging unavailable' })
+  })
+
+  await page.goto('/', { waitUntil: 'networkidle' })
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new ErrorEvent('error', { message: 'report failure test', error: new Error('report failure test') }),
+    )
+  })
+
+  await expect.poll(() => requests).toBe(1)
+  await page.waitForTimeout(250)
+  expect(requests).toBe(1)
+  await expect(page.getByRole('heading', { level: 1, name: /资源库/ })).toBeVisible()
+})
+
+test('reports errors caught by the shared route error boundary', async ({ page }) => {
+  const reports = await captureClientErrorReports(page)
+  await page.goto('/', { waitUntil: 'networkidle' })
+  await page.route('**/_serverFn/**', (route) =>
+    route.fulfill({ status: 500, contentType: 'text/plain', body: 'Server failure' }),
+  )
+
+  await page.getByRole('banner').getByRole('link', { name: '提交站点' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect.poll(() => reports.length).toBe(1)
+
+  const [report] = reports
+  expect(Object.keys(report.body).sort()).toEqual(['at', 'message', 'pathname', 'userAgent'])
+  expect(report.body.pathname).toBe('/submit')
+  expect(typeof report.body.message).toBe('string')
+  expect(String(report.body.message).length).toBeGreaterThan(0)
+})
+
+test('accepts valid client error reports with 204 and rejects invalid or oversized bodies with 400', async ({
+  request,
+}) => {
+  const validPayload = {
+    message: 'boom',
+    pathname: '/submit',
+    at: '2026-01-02T03:04:05.000Z',
+    userAgent: 'Test UA',
+  }
+
+  const accepted = await request.post('/api/client-errors', {
+    data: JSON.stringify(validPayload),
+    headers: { 'content-type': 'application/json' },
+  })
+  expect(accepted.status()).toBe(204)
+
+  const malformed = await request.post('/api/client-errors', {
+    data: '{"message":',
+    headers: { 'content-type': 'application/json' },
+  })
+  expect(malformed.status()).toBe(400)
+
+  const invalidShape = await request.post('/api/client-errors', {
+    data: JSON.stringify({ message: 'missing fields' }),
+    headers: { 'content-type': 'application/json' },
+  })
+  expect(invalidShape.status()).toBe(400)
+
+  const oversizedPayload = JSON.stringify({ ...validPayload, message: 'x'.repeat(4096) })
+  expect(new TextEncoder().encode(oversizedPayload).byteLength).toBeGreaterThan(2048)
+  const oversized = await request.post('/api/client-errors', {
+    data: oversizedPayload,
+    headers: { 'content-type': 'application/json' },
+  })
+  expect(oversized.status()).toBe(400)
+})
+
+test('writes a structured client_error log only for valid client error reports', async () => {
+  const lines: string[] = []
+  const log = (line: string) => {
+    lines.push(line)
+  }
+  const validPayload = {
+    message: 'boom',
+    pathname: '/submit',
+    at: '2026-01-02T03:04:05.000Z',
+    userAgent: 'Test UA',
+  }
+
+  const accepted = await handleClientErrorRequest(
+    new Request('http://localhost/api/client-errors', { method: 'POST', body: JSON.stringify(validPayload) }),
+    log,
+  )
+  expect(accepted.status).toBe(204)
+  expect(lines).toHaveLength(1)
+  expect(JSON.parse(lines[0])).toEqual({ event: 'client_error', ...validPayload })
+
+  const malformed = await handleClientErrorRequest(
+    new Request('http://localhost/api/client-errors', { method: 'POST', body: '{"message":' }),
+    log,
+  )
+  expect(malformed.status).toBe(400)
+
+  const oversized = await handleClientErrorRequest(
+    new Request('http://localhost/api/client-errors', { method: 'POST', body: 'x'.repeat(2049) }),
+    log,
+  )
+  expect(oversized.status).toBe(400)
+  expect(lines).toHaveLength(1)
+})
+
+test('builds a redacted, bounded client error payload', () => {
+  const payload = buildClientErrorPayload({
+    message: `Failure for user@example.com at https://sparkdot.test/submit?email=user@example.com&token=secret-token#frag password=hunter2 cookie=session-cookie ${'x'.repeat(600)}`,
+    pathname: '/submit?email=user@example.com&token=secret-token#frag',
+    at: '2026-01-02T03:04:05.000Z',
+    userAgent: `TestAgent/1.0 ${'a'.repeat(400)}`,
+  })
+
+  expect(Object.keys(payload).sort()).toEqual(['at', 'message', 'pathname', 'userAgent'])
+  expect(payload.pathname).toBe('/submit')
+  expect(payload.at).toBe('2026-01-02T03:04:05.000Z')
+  expect(payload.message.length).toBeLessThanOrEqual(500)
+  expect(payload.userAgent).toBe(`TestAgent/1.0 ${'a'.repeat(300 - 'TestAgent/1.0 '.length)}`)
+
+  const serialized = JSON.stringify(payload)
+  for (const sensitive of [
+    'user@example.com',
+    'secret-token',
+    'hunter2',
+    'session-cookie',
+    'email=',
+    'token=',
+    'password=',
+    'cookie=',
+    '?',
+    '#',
+  ]) {
+    expect(serialized).not.toContain(sensitive)
+  }
+})
