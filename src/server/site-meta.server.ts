@@ -11,10 +11,14 @@ function normalizePublicBaseUrl(value: string | undefined): string | null {
   if (!trimmed) return null
   try {
     const url = new URL(trimmed)
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      console.warn('Ignoring BETTER_AUTH_URL: expected an absolute http(s) URL')
+      return null
+    }
     const path = url.pathname.replace(/\/+$/, '')
     return `${url.origin}${path}`
   } catch {
+    console.warn('Ignoring malformed BETTER_AUTH_URL: expected an absolute http(s) URL')
     return null
   }
 }
