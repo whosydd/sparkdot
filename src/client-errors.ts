@@ -45,6 +45,7 @@ const sensitiveStemSource = [
   'pw',
   'tokens?',
   'tok',
+  'tkn',
   'secrets?',
   'keys?',
   'cookies?',
@@ -56,6 +57,7 @@ const sensitiveStemSource = [
   'csrf',
   'xsrf',
   'mfa',
+  '2fa',
   'hmac',
   'sig',
   'nonce',
@@ -68,8 +70,17 @@ const sensitiveStemSource = [
   'otp',
   'pin',
   'apikey',
-  'localstorage',
-  'sessionstorage',
+  'refresh',
+  'saml',
+  'salt',
+  'local[_\\s-]*storage',
+  'session[_\\s-]*storage',
+  '密码',
+  '口令',
+  '令牌',
+  '验证码',
+  '密钥',
+  '凭证',
 ].join('|')
 const sensitiveStemPattern = new RegExp(sensitiveStemSource, 'i')
 const quotedValueSource = '(?:"[^"]*"|\'[^\']*\'|`[^`]*`|[^\\s,;]+(?:\\s+[^\\s,;]+)*)'
@@ -83,24 +94,48 @@ const authSchemePattern =
 const brandedAuthSchemePattern =
   /\b(?:(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z]{3,}[A-Za-z0-9]*|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)\s+(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+)/g
 const arbitraryAuthSchemePattern =
-  /\b[A-Za-z][A-Za-z0-9-]*\s*(?:[:=]\s*|\s+)(?:[^\s,;]*(?:secret|token|pass|key|cookie|cred|session|auth|jwt|otp|pin|nonce|sig)[^\s,;]*|\d+(?![\w.])|[A-Za-z][A-Za-z0-9]*\d[A-Za-z0-9]*(?![\w.])|(?=[A-Za-z0-9.]*[a-z])(?=[A-Za-z0-9.]*[A-Z][A-Za-z0-9.]*[A-Z])[A-Za-z0-9.]{8,}(?![\w.]))/gi
+  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>-]+(?:(?:"[^"]*"|'[^']*'|`[^`]*`)|(?:[^\s,;]*(?:secret|token|tkn|pass|key|cookie|cred|session|auth|jwt|otp|pin|nonce|sig|refresh|2fa|saml|salt)[^\s,;]*)|(?=[^\s,;]*\d)(?![^\s,;]*\d+\.\d+)[^\s,;]+)/gi
+const mixedCaseAuthSchemePattern =
+  /\b[A-Za-z][A-Za-z0-9_-]*[\s:=|>-]+(?=[^\s,;]*[a-z])(?=[^\s,;]*[A-Z][^\s,;]*[A-Z])[^\s,;]+/g
+const titleCaseAuthSchemePattern =
+  /\b[A-Z][A-Za-z0-9_-]{4,}(?:\s*(?:[:=]+|={1,2}>|-+>|-+|\|)\s*|\s+)(?:[a-z]{8,}(?=\s|$)|(?:[a-z]{2,}\s+)+[a-z]{2,}(?=\s|$))/g
+const chineseSensitiveLabelPattern =
+  /(?:密码|口令|令牌|验证码|密钥|凭证|会话)(?:[\s:：=]*是[\s:：=]*|[\s:：=]+)?(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+(?:\s+[^\s,;]+)*)/g
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
 
+function normalizeSensitiveToken(token: string): string {
+  return token
+    .toLowerCase()
+    .replaceAll('0', 'o')
+    .replaceAll('1', 'i')
+    .replaceAll('3', 'e')
+    .replaceAll('4', 'a')
+    .replaceAll('5', 's')
+    .replaceAll('7', 't')
+    .replaceAll('@', 'a')
+    .replaceAll('$', 's')
+}
+
+function hasSensitiveStem(token: string): boolean {
+  return sensitiveStemPattern.test(token) || sensitiveStemPattern.test(normalizeSensitiveToken(token))
+}
+
 function redactSensitiveTokens(value: string): string {
-  return value.replace(/[^\s,;]+/g, (token) =>
-    token === redacted || !sensitiveStemPattern.test(token) ? token : redacted,
-  )
+  return value.replace(/[^\s,;]+/g, (token) => (token === redacted || !hasSensitiveStem(token) ? token : redacted))
 }
 
 function sanitizeClientErrorValue(value: string): string {
   return redactSensitiveTokens(
     value
       .replace(sensitiveKeyPattern, redacted)
+      .replace(chineseSensitiveLabelPattern, redacted)
       .replace(fragmentPattern, redacted)
       .replace(emailPattern, redacted)
       .replace(authSchemePattern, redacted)
       .replace(brandedAuthSchemePattern, redacted)
+      .replace(titleCaseAuthSchemePattern, redacted)
       .replace(arbitraryAuthSchemePattern, redacted)
+      .replace(mixedCaseAuthSchemePattern, redacted)
       .replace(assignmentPattern, redacted),
   ).slice(0, MAX_CLIENT_ERROR_MESSAGE_LENGTH)
 }
