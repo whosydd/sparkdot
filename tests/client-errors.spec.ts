@@ -233,6 +233,9 @@ test('writes a structured client_error log only for valid client error reports',
     { ...validPayload, message: 'token value is tokenvalue123' },
     { ...validPayload, message: 'password hash is passwordhashvalue123' },
     { ...validPayload, message: 'localStorage value is storagevalue123' },
+    { ...validPayload, message: '{"token":"jsontoken123"}' },
+    { ...validPayload, message: '{"password": "hunter2secret"}' },
+    { ...validPayload, message: 'the "password" is hunter2secret' },
     { ...validPayload, pathname: '/x?token=secret' },
     { ...validPayload, pathname: '/x#fragment' },
     { ...validPayload, pathname: '/user@example.com' },
@@ -284,7 +287,7 @@ test('builds a redacted, bounded client error payload', () => {
 
   const naturalPayload = buildClientErrorPayload({
     message:
-      'Failed: password is hunter2 token is abc123 Bearer eyJ.token.sig Authorization: Bearer second.token access_token is abc123secret session id is sesssecret123 session token is sesssecret123 api key is apikeysecret123 secret key is secretkey12345 access key is accesskey12345 bearer token is bearervalue123 authorization token is authzvalue123 accessToken is accesstokenvalue123 sessionToken is sessiontokenvalue456 token value is tokenvalue123 password hash is passwordhashvalue123 localStorage value is storagevalue123',
+      'Failed: password is hunter2 token is abc123 Bearer eyJ.token.sig Authorization: Bearer second.token access_token is abc123secret session id is sesssecret123 session token is sesssecret123 api key is apikeysecret123 secret key is secretkey12345 access key is accesskey12345 bearer token is bearervalue123 authorization token is authzvalue123 accessToken is accesstokenvalue123 sessionToken is sessiontokenvalue456 token value is tokenvalue123 password hash is passwordhashvalue123 localStorage value is storagevalue123 {"token":"jsontoken123"} {"password": "hunter2secret"} the "password" is hunter2secret',
     pathname: '/x?token=secret#frag',
     at: '2026-01-02T03:04:05.000Z',
     userAgent: 'Test UA',
@@ -324,6 +327,8 @@ test('builds a redacted, bounded client error payload', () => {
     'passwordhashvalue123',
     'localStorage value',
     'storagevalue123',
+    'jsontoken123',
+    'hunter2secret',
   ]) {
     expect(naturalSerialized).not.toContain(sensitive)
   }
