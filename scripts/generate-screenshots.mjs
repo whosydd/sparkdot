@@ -1,0 +1,201 @@
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import process from 'node:process'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { chromium } from '@playwright/test'
+import { loadCatalogSiteIdentities, parseFlagArgs } from './d1-catalog.mjs'
+import { createR2Store } from './r2-store.mjs'
+
+const SCREENSHOT_WIDTH = 700
+const SCREENSHOT_HEIGHT = 600
+const SCREENSHOT_QUALITY = 85
+const DEFAULT_NAVIGATION_TIMEOUT_MS = 30_000
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const defaultInputPath = join(projectRoot, 'src', 'data', 'sites.json')
+
+const usage = `Usage: node scripts/generate-screenshots.mjs [options]
+
+Generate 700x600 JPEG screenshots for Catalog Sites using the installed
+Playwright Chromium and upload them to Cloudflare R2.
+
+Options:
+  --missing              Only generate screenshots that are not stored yet
+  --site <site-id>       Generate one Site (repeatable)
+  --output-dir <dir>     Write screenshots locally instead of uploading to R2
+  --input <path>         Catalog JSON file (default: src/data/sites.json)
+  --help                 Show this help
+
+R2 upload environment:
+  R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME
+
+After deployment, the Worker screenshot route reads screenshots through the
+SCREENSHOT_BUCKET binding. Stored object keys are <site-id>.jpg. See
+docs/screenshots.md for deployment details.
+`
+
+function selectSites(sites, siteIds = []) {
+  if (siteIds.length === 0) return sites
+  const knownIds = new Set(sites.map((site) => site.id))
+  const unknownIds = [...new Set(siteIds.filter((siteId) => !knownIds.has(siteId)))]
+  if (unknownIds.length > 0) throw new Error(`Unknown Site id(s): ${unknownIds.join(', ')}`)
+  const requested = new Set(siteIds)
+  return sites.filter((site) => requested.has(site.id))
+}
+
+function createLocalStore(outputDirectory) {
+  const directory = resolve(outputDirectory)
+  mkdirSync(directory, { recursive: true })
+  return {
+    async exists(siteId) {
+      return existsSync(join(directory, `${siteId}.jpg`))
+    },
+    async put(siteId, jpeg) {
+      const target = join(directory, `${siteId}.jpg`)
+      const targetDirectory = dirname(target)
+      mkdirSync(targetDirectory, { recursive: true })
+      const temporary = join(targetDirectory, `.${randomUUID()}.tmp`)
+      try {
+        writeFileSync(temporary, jpeg)
+        renameSync(temporary, target)
+      } catch (error) {
+        rmSync(temporary, { force: true })
+        throw error
+      }
+    },
+  }
+}
+
+async function captureSiteScreenshot(browser, url) {
+  const context = await browser.newContext({
+    viewport: { width: SCREENSHOT_WIDTH, height: SCREENSHOT_HEIGHT },
+    deviceScaleFactor: 1,
+  })
+  try {
+    const page = await context.newPage()
+    const response = await page.goto(url, { waitUntil: 'load', timeout: DEFAULT_NAVIGATION_TIMEOUT_MS })
+    if (!response) throw new Error('navigation returned no response')
+    if (response.status() >= 400) throw new Error(`HTTP ${response.status()}`)
+    return await page.screenshot({ type: 'jpeg', quality: SCREENSHOT_QUALITY })
+  } finally {
+    await context.close()
+  }
+}
+
+export async function runScreenshotGeneration({ sites, store, onlyMissing = false, siteIds = [] }) {
+  const selectedSites = selectSites(sites, siteIds)
+  const browser = await chromium.launch()
+  let succeeded = 0
+  let skipped = 0
+  const failed = []
+  try {
+    for (const site of selectedSites) {
+      try {
+        if (onlyMissing && (await store.exists(site.id))) {
+          skipped += 1
+          continue
+        }
+        const jpeg = await captureSiteScreenshot(browser, site.url)
+        await store.put(site.id, jpeg)
+        succeeded += 1
+      } catch (error) {
+        failed.push({ siteId: site.id, reason: error instanceof Error ? error.message : String(error) })
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+  return { succeeded, skipped, failed }
+}
+
+function parseOptions(argv) {
+  const options = {
+    inputPath: defaultInputPath,
+    outputDir: undefined,
+    onlyMissing: false,
+    siteIds: [],
+    help: false,
+  }
+
+  parseFlagArgs(argv, {
+    '--help': {
+      takesValue: false,
+      apply: () => {
+        options.help = true
+      },
+    },
+    '-h': {
+      takesValue: false,
+      apply: () => {
+        options.help = true
+      },
+    },
+    '--input': {
+      takesValue: true,
+      apply: (value) => {
+        options.inputPath = resolve(process.cwd(), value)
+      },
+    },
+    '--output-dir': {
+      takesValue: true,
+      apply: (value) => {
+        options.outputDir = resolve(process.cwd(), value)
+      },
+    },
+    '--missing': {
+      takesValue: false,
+      apply: () => {
+        options.onlyMissing = true
+      },
+    },
+    '--site': {
+      takesValue: true,
+      apply: (value) => {
+        options.siteIds.push(value)
+      },
+    },
+  })
+
+  return options
+}
+
+async function main() {
+  let options
+  try {
+    options = parseOptions(process.argv.slice(2))
+  } catch (error) {
+    console.error(`Screenshot generation aborted: ${error instanceof Error ? error.message : String(error)}`)
+    process.exitCode = 2
+    return
+  }
+
+  if (options.help) {
+    console.log(usage)
+    return
+  }
+
+  try {
+    const sites = loadCatalogSiteIdentities(options.inputPath, projectRoot)
+    const store = options.outputDir ? createLocalStore(options.outputDir) : createR2Store(process.env)
+    const report = await runScreenshotGeneration({
+      sites,
+      store,
+      onlyMissing: options.onlyMissing,
+      siteIds: options.siteIds,
+    })
+
+    console.log(
+      `Screenshots: ${report.succeeded} succeeded, ${report.failed.length} failed, ${report.skipped} skipped.`,
+    )
+    for (const failure of report.failed) console.error(`- ${failure.siteId}: ${failure.reason}`)
+    if (report.failed.length > 0) process.exitCode = 1
+  } catch (error) {
+    console.error(`Screenshot generation failed: ${error instanceof Error ? error.message : String(error)}`)
+    process.exitCode = 1
+  }
+}
+
+const isEntrypoint = process.argv[1] !== undefined && pathToFileURL(resolve(process.argv[1])).href === import.meta.url
+
+if (isEntrypoint) await main()

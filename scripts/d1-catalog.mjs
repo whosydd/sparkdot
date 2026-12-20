@@ -17,7 +17,9 @@ const siteFields = [
   { key: 'paid', column: 'paid', kind: 'paid' },
 ]
 
-const requiredTextFields = siteFields.filter((field) => field.kind === 'text')
+const requiredTextFields = siteFields.filter(
+  (field) => field.kind === 'text' && field.key !== 'id' && field.key !== 'url',
+)
 export const SITE_COLUMNS = siteFields.map((field) => field.column)
 
 function siteLabel(site, index) {
@@ -35,6 +37,40 @@ export function normalizeUrl(rawUrl) {
   const port = url.port ? `:${url.port}` : ''
   const pathname = url.pathname.replace(/\/+$/, '')
   return `${url.protocol}//${hostname}${port}${pathname}${url.search}`
+}
+
+function validateSiteIdentity(site, index, seenIds) {
+  const label = siteLabel(site, index)
+  const issues = []
+
+  let id
+  if (typeof site.id === 'string' && site.id.trim()) {
+    id = site.id.trim()
+    const existing = seenIds.get(id)
+    if (existing !== undefined) {
+      issues.push(`${label}: duplicate id "${site.id}" also used by ${existing.label}`)
+    } else {
+      seenIds.set(id, { label })
+    }
+  } else {
+    issues.push(`${label}: missing required field "id"`)
+  }
+
+  let url
+  let normalizedUrl
+  if (typeof site.url === 'string' && site.url.trim()) {
+    url = site.url.trim()
+    try {
+      normalizedUrl = normalizeUrl(url)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      issues.push(`${label}: field "url" is not a valid http(s) URL (${reason})`)
+    }
+  } else {
+    issues.push(`${label}: missing required field "url"`)
+  }
+
+  return { id, url, normalizedUrl, issues }
 }
 
 function validateCatalogSites(catalog) {
@@ -57,6 +93,9 @@ function validateCatalogSites(catalog) {
       return
     }
 
+    const identity = validateSiteIdentity(site, index, seenIds)
+    issues.push(...identity.issues)
+
     for (const field of requiredTextFields) {
       const value = site[field.key]
       if (typeof value !== 'string' || value.trim().length === 0) {
@@ -76,33 +115,14 @@ function validateCatalogSites(catalog) {
       issues.push(`${label}: field "paid" must be a boolean`)
     }
 
-    if (typeof site.id === 'string' && site.id.trim()) {
-      const existing = seenIds.get(site.id)
+    if (identity.normalizedUrl !== undefined) {
+      const existing = seenUrls.get(identity.normalizedUrl)
       if (existing !== undefined) {
-        issues.push(`${label}: duplicate id "${site.id}" also used by ${existing.label}`)
+        issues.push(
+          `${label}: normalized URL "${identity.normalizedUrl}" conflicts with ${existing.label} (url: ${JSON.stringify(existing.url)} vs ${JSON.stringify(site.url)})`,
+        )
       } else {
-        seenIds.set(site.id, { label })
-      }
-    }
-
-    if (typeof site.url === 'string' && site.url.trim()) {
-      let normalizedUrl
-      try {
-        normalizedUrl = normalizeUrl(site.url)
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error)
-        issues.push(`${label}: field "url" is not a valid http(s) URL (${reason})`)
-      }
-
-      if (normalizedUrl !== undefined) {
-        const existing = seenUrls.get(normalizedUrl)
-        if (existing !== undefined) {
-          issues.push(
-            `${label}: normalized URL "${normalizedUrl}" conflicts with ${existing.label} (url: ${JSON.stringify(existing.url)} vs ${JSON.stringify(site.url)})`,
-          )
-        } else {
-          seenUrls.set(normalizedUrl, { label, url: site.url })
-        }
+        seenUrls.set(identity.normalizedUrl, { label, url: site.url })
       }
     }
   })
@@ -160,15 +180,48 @@ function formatPath(projectRoot, path) {
   return relativePath && !relativePath.startsWith('..') ? relativePath : path
 }
 
-function loadCatalog(inputPath, projectRoot) {
-  let catalog
+function readCatalogJson(inputPath, projectRoot) {
   try {
-    catalog = JSON.parse(readFileSync(inputPath, 'utf8'))
+    return JSON.parse(readFileSync(inputPath, 'utf8'))
   } catch (error) {
     throw new Error(
       `could not read ${formatPath(projectRoot, inputPath)}: ${error instanceof Error ? error.message : String(error)}`,
     )
   }
+}
+
+export function loadCatalogSiteIdentities(inputPath, projectRoot) {
+  const catalog = readCatalogJson(inputPath, projectRoot)
+  const inputLabel = formatPath(projectRoot, inputPath)
+  if (!Array.isArray(catalog)) {
+    throw new Error(`Catalog ${inputLabel} must be a JSON array of Sites`)
+  }
+
+  const issues = []
+  const seenIds = new Map()
+  const sites = []
+  catalog.forEach((site, index) => {
+    const label = siteLabel(site, index)
+    if (site === null || typeof site !== 'object' || Array.isArray(site)) {
+      issues.push(`${label}: Site must be an object`)
+      return
+    }
+
+    const identity = validateSiteIdentity(site, index, seenIds)
+    issues.push(...identity.issues)
+    if (identity.issues.length === 0) sites.push({ id: identity.id, url: identity.url })
+  })
+
+  if (issues.length > 0) {
+    throw new Error(
+      `${issues.length} validation issue(s) in ${inputLabel}:\n${issues.map((issue) => `- ${issue}`).join('\n')}`,
+    )
+  }
+  return sites
+}
+
+function loadCatalog(inputPath, projectRoot) {
+  const catalog = readCatalogJson(inputPath, projectRoot)
 
   const issues = validateCatalogSites(catalog)
   if (issues.length > 0) {
