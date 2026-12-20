@@ -47,3 +47,27 @@ export function registerErrorMessage(error: unknown): string {
   }
   return '注册失败，请稍后重试。'
 }
+
+export function forgotPasswordErrorMessage(error: unknown): string | null {
+  const { code, message, status } = readError(error)
+  if (status === 429) return '尝试次数过多，请稍后再试。'
+  if (code === 'INVALID_EMAIL' || message?.includes('Invalid email')) {
+    return '请输入有效的邮箱地址。'
+  }
+  return null
+}
+
+export function resetPasswordErrorMessage(error: unknown): string {
+  const { code, message, status } = readError(error)
+  if (status === 429) return '尝试次数过多，请稍后再试。'
+  if (code === 'INVALID_TOKEN' || message?.toLowerCase().includes('invalid token')) {
+    return '重置链接无效或已过期，请重新申请重置密码。'
+  }
+  if (code === 'PASSWORD_TOO_SHORT' || message?.includes('Password too short')) {
+    return '密码至少需要 8 个字符。'
+  }
+  if (code === 'PASSWORD_TOO_LONG' || message?.includes('Password too long')) {
+    return '密码不能超过 128 个字符。'
+  }
+  return '重置密码失败，请稍后重试。'
+}

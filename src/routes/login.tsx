@@ -1,14 +1,17 @@
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Link, createFileRoute } from '@tanstack/react-router'
-import { authClient } from '../auth/client'
 import { AuthPanel, AuthTextField } from '../auth/auth-form'
+import { authClient } from '../auth/client'
 import { loginErrorMessage } from '../auth/form-errors'
-import { ensureSignedOut, validateAuthRedirectSearch } from '../auth/redirect'
+import { type AuthRedirectSearch, ensureSignedOut, validateAuthRedirectSearch } from '../auth/redirect'
 import { useAuthSubmit } from '../auth/use-auth-submit'
 import { noindexHead } from '../site-meta'
 
 export const Route = createFileRoute('/login')({
-  validateSearch: validateAuthRedirectSearch,
+  validateSearch: (search: Record<string, unknown>): AuthRedirectSearch & { reset?: 'success' } => ({
+    ...validateAuthRedirectSearch(search),
+    reset: search.reset === 'success' ? 'success' : undefined,
+  }),
   beforeLoad: ({ context, search }) => ensureSignedOut(context.session, search),
   head: () => noindexHead('登录 — SparkDot', '登录 SparkDot 账号，继续提交站点并查看审核状态。'),
   component: LoginPage,
@@ -17,11 +20,14 @@ export const Route = createFileRoute('/login')({
 function LoginPage() {
   const search = Route.useSearch()
   const redirectTarget = search.redirect ?? '/'
-  const notice = search.redirect?.startsWith('/submit')
-    ? '请先登录后提交站点。'
-    : search.redirect?.startsWith('/moderation')
-      ? '请先登录后访问审核队列。'
-      : null
+  const notice =
+    search.reset === 'success'
+      ? '密码已重置，请使用新密码登录。'
+      : search.redirect?.startsWith('/submit')
+        ? '请先登录后提交站点。'
+        : search.redirect?.startsWith('/moderation')
+          ? '请先登录后访问审核队列。'
+          : null
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const { pending, error, handleSubmit } = useAuthSubmit({
@@ -66,6 +72,8 @@ function LoginPage() {
         <Link to="/register" search={search.redirect ? { redirect: search.redirect } : {}}>
           注册新账号
         </Link>
+        {' · '}
+        <Link to="/forgot-password">忘记密码</Link>
       </p>
     </AuthPanel>
   )
