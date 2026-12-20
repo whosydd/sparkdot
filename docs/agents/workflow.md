@@ -25,6 +25,7 @@ Status: Gate A is implemented by the project-local `prepare-tickets` wrapper ski
 ### 1. Intake
 
 - Raw or external issues go through matt `triage`; new work uses `/skill:prepare-tickets <issue 编号 | 需求描述>`, which wraps `to-spec` → `to-tickets` without modifying the installed skills. Tickets get native blocking edges.
+- **Small-task splitting:** specs and ticket batches are both decomposed into small tasks. The spec lists independently verifiable deliverables with clear boundaries and acceptance goals, plus an explicit `Out of Scope`. Each `to-tickets` ticket carries one PR-sized deliverable and states `What to build`, explicit `In scope` / `Out of scope` boundaries, concrete `Acceptance criteria`, and blocking edges. A ticket that bundles multiple independently verifiable outcomes must be split further before publishing; Gate A enforces this through `scope_is_bounded` / `acceptance_is_verifiable` on specs and `self_contained` / `verifiable` / `one_pr_sized` on tickets.
 - `prepare-tickets` drafts the spec and each ticket batch in a temp state dir, runs Jev Gate A on the drafts, and only publishes to GitHub after the gate passes. Once the ticket batch is `all_ready`, the gate replaces the manual `to-tickets` split confirmation and the wrapper publishes without asking the user to confirm the split again; uncertain or human-decision cases still ask. Running the installed `to-spec` / `to-tickets` directly bypasses the gate; use them directly only when the gate is intentionally not wanted.
 - Run Jev Gate A after a concrete artifact exists, not on every raw issue and not in fanout preflight:
   - after `to-spec` drafts the spec/PRD (or after `triage` drafts an agent brief when no formal spec exists), judge the spec itself;
@@ -64,7 +65,7 @@ The implement prompt follows matt `implement` plus `karpathy-guidelines`, with t
 
 - On `status=clean` (including a passing `final-test.log`), the main session pushes, writes the PR body with matt `pr`, opens the PR with `Closes #<n>`, enables auto-merge, and starts `pr-watch.sh` in the existing control pane.
 - `verify` and `claude-review` remain required. The final gate should use a different model from the local reviewers: `.pi/fanout.json` currently uses `muse-ember-1.1` at `max` on both local axes, and `CLAUDE_REVIEW_MODEL` is also `muse-ember-1.1`. Pick a different available model (for example `kimi-k3.1-pro` or `glm-5.4`) for `claude-review` and keep its prompt lean.
-- PR failures return to the implementation pane through `render-pr-fix.sh`; only blocking failures are relayed. Merge and local closeout follow `docs/agents/pr-closeout.md`.
+- PR failures return to the implementation pane through `render-pr-fix.sh`; only blocking failures are relayed. The implementation pane always sends a `[pr-fix]` completion notice to the main session, even when no commit is needed, so a flake/no-op outcome cannot stall the loop. Merge and local closeout follow `docs/agents/pr-closeout.md`.
 
 ## Prompt overrides and remaining overlaps
 

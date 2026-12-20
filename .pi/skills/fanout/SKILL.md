@@ -220,7 +220,7 @@ done
 - 自动合并：main ruleset 需要 `verify` 与 `claude-review` 两个必需检查通过且无未解决线程；仓库开启 `allow_auto_merge`。GitHub 用 squash 合并，并在合并后自动删除远端分支。
 - `PR closeout`：`pull_request.closed` 且已合并时，幂等关闭 PR 关联 issue、留下合并 commit 指针评论并移除队列标签（`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`）。Secret/变量配置与本地初始化见 `docs/agents/ci.md`。
 
-### 4.3 处理 `[pr]` 通知（watcher 发到主会话）
+### 4.3 处理 `[pr]` / `[pr-fix]` 通知（watcher 或实现 pane 发到主会话）
 
 先读取 `${state_dir}/pr-events.log` 末尾；需要时运行 `gh pr view "$pr_number" --repo "$repo" --comments`、`gh pr checks "$pr_number" --repo "$repo"`。按事件处理并尽快结束本轮，不要阻塞等待下一次 watcher 事件：
 
@@ -235,6 +235,7 @@ done
        --impl-port "$impl_port" --reason "<简短失败原因>" \
        --events-log "${state_dir}/pr-events.log" \
        --review-report "${state_dir}/pr-watch/last-claude-review.md" \
+       --notify-block "$main_block" \
        > "$fix_prompt"
      ```
      把文件发给实现 pane：
@@ -242,7 +243,11 @@ done
      rex send --submit -b "$impl_block" "GitHub 侧需要修复。请立即读取并严格执行 ${fix_prompt}；完成后按其中要求提交，不要 push。"
      ```
      若发送失败，向用户报告，不要改由主会话直接改代码（除非用户明确要求）。
-  3. 修复产生新提交后，watcher 会发送“本地分支有新提交”通知；进入下一条。
+  3. 实现 pane 完成后会发送 `[pr-fix]` 完成通知（即使没有产生新提交）；收到后按下一条处理。
+- **`[pr-fix]` 完成通知（实现 pane 发到主会话）**：
+  1. 读取实现 pane 的汇报；需要时读取相关报告与 `${state_dir}/pr-events.log`。
+  2. 若汇报新增了提交：按下面“本地分支有新提交”执行 push 并确认 auto-merge。
+  3. 若确认无需改动（例如既有 flaky）：不要制造空提交；用 `gh run rerun <run-id> --failed` 重跑失败 job，并向用户报告原因与结果；无法重跑时报告阻塞原因。
 - **本地分支有新提交（尚未推送）**：
   1. 检查 `git -C "$worktree" status --porcelain`（允许上述两个本地配置）和 `git -C "$worktree" log --oneline origin/main..HEAD`（或 `main..HEAD`）。
   2. `git -C "$worktree" push origin "$branch"`（禁止 force-push）。

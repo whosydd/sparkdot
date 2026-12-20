@@ -47,6 +47,8 @@ mkdir -p "$state_dir"
 
 1. 按 `to-spec` 的流程和模板起草完整 spec，写完放到 `$state_dir/spec-draft.md`。
    - 保留 `to-spec` 第 2 步：先和用户确认测试 seam。
+   - **小任务拆分**：把方案拆成一组小、独立且可验证的交付单元；每个单元写明清晰的边界（包含什么、明确不包含什么）和可观测的验收目标，不要把多个独立目标混成一个大任务。
+   - spec 的 `Out of Scope` 必须写明相邻但不在本次范围的内容，避免后续 ticket 扩大边界。
    - 此时**不要**调用 `gh issue create` 或修改 tracker，也先不要打任何标签。
 2. 运行 gate：
 
@@ -84,6 +86,11 @@ probabilities: <JSON>
 
 1. 按 `to-tickets` 的流程，从已批准的 spec（或 spec issue）出发拆成 tracer-bullet tickets：
    - **跳过 `to-tickets` 第 4 步的人工确认拆分**；Jev tickets gate 负责判断拆分、覆盖范围和依赖边是否合理；
+   - **小任务优先**：一张 ticket 只承载一个独立可验证的小交付物，目标是一个 PR 内完成实现、验证和评审；若一张 ticket 含多个可独立验收的目标，先继续拆分，不要留到 gate 失败后再拆。
+   - **每张 ticket 必须有清晰边界和验收目标**：
+     - `## What to build` 描述本票实现的端到端行为与范围；
+     - `## Boundaries` 显式列出 `In scope` 与 `Out of scope`（以及与其他 ticket 的分工），不能只靠隐含上下文；
+     - `## Acceptance criteria` 列出具体、可观测、可执行的验收项，避免“工作正常/行为正确”这类模糊描述。
    - 先不要发布任何 ticket，把草稿写入状态目录并运行 gate。
 2. 把草拟好的 ticket 批次写入 `$state_dir/tickets.json`，格式：
 
@@ -93,7 +100,7 @@ probabilities: <JSON>
     {
       "key": "01",
       "title": "ticket 标题",
-      "body": "按 to-tickets issue-template 写好的完整正文（What to build、Acceptance criteria 等）",
+      "body": "按 to-tickets issue-template 写好的完整正文（含 What to build、Boundaries、Acceptance criteria 等）",
       "blocked_by": ["另一个 ticket key"]
     }
   ]
@@ -126,6 +133,7 @@ node "$skill_dir/scripts/jev-gate.mjs" tickets \
 
 - 不修改 `.pi/git` 下的已安装 skills、不复制或重命名它们；本 skill 只读引用。
 - 不修改仓库源码、不提交、不 push、不开 PR、不关闭父 issue。只执行本流程要求的 GitHub issue 创建、标签和 verdict 评论。
+- spec 与 tickets 都必须按小任务拆分：每个小任务有清晰边界和可观测的验收目标；粒度或边界不清时先修订/继续拆分，不得直接发布。
 - 草稿未通过 gate 时不得创建 issue 或打 `ready-for-agent`。
 - Jev tickets gate 在 `all_ready` 时取代 `to-tickets` 第 4 步人工拆分确认；只有 `needs_human` / `uncertain` / `confirm_with_maintainer`、自动修订 2 次仍不通过、或 `fallback` 时才询问用户。`to-spec` 第 2 步的测试 seam 确认保留。
 - 不自动调用 `/skill:fanout`，由用户决定何时派发。
