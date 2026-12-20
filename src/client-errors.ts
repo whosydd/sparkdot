@@ -53,6 +53,12 @@ const sensitiveStemSource = [
   'auth',
   'oauth',
   'jwt',
+  'csrf',
+  'xsrf',
+  'mfa',
+  'hmac',
+  'sig',
+  'nonce',
   'credentials?',
   'creds?',
   'sessions?',
@@ -65,7 +71,7 @@ const sensitiveStemSource = [
   'localstorage',
   'sessionstorage',
 ].join('|')
-const sensitiveStemPattern = new RegExp(sensitiveStemSource, 'gi')
+const sensitiveStemPattern = new RegExp(sensitiveStemSource, 'i')
 const quotedValueSource = '(?:"[^"]*"|\'[^\']*\'|`[^`]*`|[^\\s,;]+(?:\\s+[^\\s,;]+)*)'
 const sensitiveKeyPattern = new RegExp(
   String.raw`\b(?:[A-Za-z0-9_-]+[_\s-]*)?(?:${sensitiveStemSource})[^\s:=;,|-]*(?:\s*(?:(?:[:=]|={1,2}>|-+>)\s*)+|\s*[;,|-]+\s*|\s+(?:(?:(?:is|was|are|were)\s+(?:equal|set)\s+to|(?:equals?|equal)\s+to|is|was|are|were|equals?)\s+)?)` +
@@ -77,30 +83,13 @@ const authSchemePattern =
 const brandedAuthSchemePattern =
   /\b(?:(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z]{3,}[A-Za-z0-9]*|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)\s+(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s,;]+)/g
 const arbitraryAuthSchemePattern =
-  /\b[A-Za-z][A-Za-z0-9-]*\s+(?:[^\s,;]*(?:secret|token|pass|key|cookie|cred|session|auth|jwt|otp|pin)[^\s,;]*|[A-Za-z][A-Za-z0-9]*\d[A-Za-z0-9]*|\d+[A-Za-z][A-Za-z0-9]*)/gi
+  /\b[A-Za-z][A-Za-z0-9-]*\s*(?:[:=]\s*|\s+)(?:[^\s,;]*(?:secret|token|pass|key|cookie|cred|session|auth|jwt|otp|pin|nonce|sig)[^\s,;]*|\d+(?![\w.])|[A-Za-z][A-Za-z0-9]*\d[A-Za-z0-9]*(?![\w.])|(?=[A-Za-z0-9.]*[a-z])(?=[A-Za-z0-9.]*[A-Z][A-Za-z0-9.]*[A-Z])[A-Za-z0-9.]{8,}(?![\w.]))/gi
 const assignmentPattern = /\b[A-Za-z][A-Za-z0-9_.%-]*\s*=\s*[^\s,;]+/g
 
 function redactSensitiveTokens(value: string): string {
-  return value.replace(/[^\s,;]+/g, (token) => {
-    if (token === redacted) return token
-    sensitiveStemPattern.lastIndex = 0
-    let match = sensitiveStemPattern.exec(token)
-    while (match) {
-      const stem = match[0]
-      const index = match.index
-      const previous = index > 0 ? token[index - 1] : ''
-      const first = stem[0]
-      const componentBoundary =
-        index === 0 ||
-        !/[A-Za-z0-9]/.test(previous) ||
-        (first === first.toUpperCase() && first !== first.toLowerCase()) ||
-        stem.length >= 6 ||
-        /\d/.test(token)
-      if (componentBoundary) return redacted
-      match = sensitiveStemPattern.exec(token)
-    }
-    return token
-  })
+  return value.replace(/[^\s,;]+/g, (token) =>
+    token === redacted || !sensitiveStemPattern.test(token) ? token : redacted,
+  )
 }
 
 function sanitizeClientErrorValue(value: string): string {
