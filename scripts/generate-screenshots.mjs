@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
-import { normalizeUrl, parseFlagArgs } from './d1-catalog.mjs'
+import { loadCatalogSiteIdentities, parseFlagArgs } from './d1-catalog.mjs'
 import { createR2Store } from './r2-store.mjs'
 
 const SCREENSHOT_WIDTH = 700
@@ -34,40 +34,6 @@ After deployment, the Worker screenshot route reads screenshots through the
 SCREENSHOT_BUCKET binding. Stored object keys are <site-id>.jpg. See
 docs/screenshots.md for deployment details.
 `
-
-function loadCatalogSites(inputPath) {
-  let parsed
-  try {
-    parsed = JSON.parse(readFileSync(inputPath, 'utf8'))
-  } catch (error) {
-    throw new Error(`could not read Catalog ${inputPath}: ${error instanceof Error ? error.message : String(error)}`)
-  }
-  if (!Array.isArray(parsed)) throw new Error(`Catalog ${inputPath} must be a JSON array of Sites`)
-
-  const seenIds = new Set()
-  return parsed.map((site, index) => {
-    if (site === null || typeof site !== 'object' || Array.isArray(site)) {
-      throw new Error(`Site #${index + 1} must be an object`)
-    }
-    const id = typeof site.id === 'string' ? site.id.trim() : ''
-    if (!id) throw new Error(`Site #${index + 1} is missing id`)
-    if (seenIds.has(id)) throw new Error(`Catalog ${inputPath} has duplicate Site id ${id}`)
-    seenIds.add(id)
-
-    if (typeof site.url !== 'string' || !site.url.trim()) {
-      throw new Error(`Site ${id} is missing url`)
-    }
-    const url = site.url.trim()
-    try {
-      normalizeUrl(url)
-    } catch (error) {
-      throw new Error(
-        `Site ${id} has invalid url ${JSON.stringify(site.url)}: ${error instanceof Error ? error.message : String(error)}`,
-      )
-    }
-    return { id, url }
-  })
-}
 
 function selectSites(sites, siteIds = []) {
   if (siteIds.length === 0) return sites
@@ -210,7 +176,7 @@ async function main() {
   }
 
   try {
-    const sites = loadCatalogSites(options.inputPath)
+    const sites = loadCatalogSiteIdentities(options.inputPath, projectRoot)
     const store = options.outputDir ? createLocalStore(options.outputDir) : createR2Store(process.env)
     const report = await runScreenshotGeneration({
       sites,
