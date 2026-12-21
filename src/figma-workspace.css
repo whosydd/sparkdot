@@ -25,7 +25,6 @@
   --workspace-canvas: #f7f7f5;
   --workspace-border: #e6e6e6;
   --workspace-border-soft: #f1f1f1;
-  --workspace-muted: #737373;
   --workspace-ink-soft: #4a4a4a;
   --workspace-accent: #ff3d8b;
 }
@@ -1007,11 +1006,6 @@ input:focus-visible {
   --preview-action-inner: 72px;
   --preview-action-outer: 102px;
   transition-delay: 30ms, 0ms;
-}
-
-.preview-trigger:hover .preview-dim-mask,
-.preview-trigger:focus-visible .preview-dim-mask {
-  opacity: 1;
 }
 
 .preview-trigger:hover .preview-open-button,
