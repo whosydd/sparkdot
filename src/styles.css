@@ -90,6 +90,14 @@
     }
   }
 
+  :-moz-ui-invalid {
+    box-shadow: none;
+  }
+
+  input[type="search"] {
+    -webkit-appearance: textfield;
+  }
+
   button,
   input:where([type="button"], [type="reset"], [type="submit"]),
   ::file-selector-button {

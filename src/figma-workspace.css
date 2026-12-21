@@ -29,12 +29,6 @@
   --workspace-accent: #ff3d8b;
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
 html {
   min-width: 320px;
   scroll-behavior: smooth;
@@ -44,27 +38,8 @@ html {
 body {
   min-width: 320px;
   min-height: 100vh;
-  margin: 0;
   color: var(--color-figma-ink);
   background: var(--color-figma-canvas);
-}
-
-button,
-input {
-  font: inherit;
-}
-
-button,
-a {
-  -webkit-tap-highlight-color: transparent;
-}
-
-button {
-  color: inherit;
-}
-
-a {
-  color: inherit;
 }
 
 button:focus-visible,
