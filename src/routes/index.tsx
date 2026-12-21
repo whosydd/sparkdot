@@ -88,7 +88,7 @@ function CatalogUnavailable() {
 
 function LibraryCatalog({ sites }: { sites: Site[] }) {
   const {
-    query,
+    searchInput,
     activeCategory,
     activeTags,
     categories,
@@ -96,6 +96,8 @@ function LibraryCatalog({ sites }: { sites: Site[] }) {
     filteredSites,
     hasFilters,
     updateSearch,
+    updateSearchInput,
+    clearSearch,
     clearFilters,
     toggleTag,
   } = useCatalogFilters(sites)
@@ -338,18 +340,13 @@ function LibraryCatalog({ sites }: { sites: Site[] }) {
                   <input
                     aria-label="搜索站点"
                     autoComplete="off"
-                    onChange={(event) => updateSearch({ q: event.currentTarget.value || undefined }, true)}
+                    onChange={(event) => updateSearchInput(event.currentTarget.value)}
                     placeholder="搜索站点、功能或用途…"
                     type="search"
-                    value={query}
+                    value={searchInput}
                   />
-                  {query && (
-                    <button
-                      className="clear-search"
-                      type="button"
-                      aria-label="清除搜索"
-                      onClick={() => updateSearch({ q: undefined }, true)}
-                    >
+                  {searchInput && (
+                    <button className="clear-search" type="button" aria-label="清除搜索" onClick={clearSearch}>
                       <CloseIcon />
                     </button>
                   )}

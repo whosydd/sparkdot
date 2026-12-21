@@ -1,18 +1,25 @@
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-import { useEffect, type ReactNode } from 'react'
-import appCss from '../styles.css?url'
-import figmaCss from '../figma-workspace.css?url'
-import featuredCarouselCss from '../featured-carousel.css?url'
-import mobileCatalogCss from '../mobile-catalog.css?url'
-import mobilePreviewCss from '../mobile-preview.css?url'
+import { createRootRoute, HeadContent, Scripts } from '@tanstack/react-router'
+import { type ReactNode, useEffect } from 'react'
+import { readCachedSession, SessionProvider, writeCachedSession } from '../auth/session'
 import authCss from '../auth.css?url'
 import { installClientErrorReporting } from '../client-errors'
+import featuredCarouselCss from '../featured-carousel.css?url'
+import figmaCss from '../figma-workspace.css?url'
+import mobileCatalogCss from '../mobile-catalog.css?url'
+import mobilePreviewCss from '../mobile-preview.css?url'
 import { NotFoundPage, RouteErrorPage } from '../route-status'
 import { getSession } from '../server/auth.functions'
 import { HOME_DESCRIPTION, HOME_TITLE } from '../site-meta'
+import appCss from '../styles.css?url'
 
 export const Route = createRootRoute({
-  beforeLoad: async () => ({ session: await getSession() }),
+  beforeLoad: async ({ location }) => {
+    const cached = readCachedSession(location.pathname)
+    if (cached.hit) return { session: cached.session }
+    const session = await getSession()
+    writeCachedSession(location.pathname, session)
+    return { session }
+  },
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -44,6 +51,7 @@ export const Route = createRootRoute({
 })
 
 function RootDocument({ children }: { children: ReactNode }) {
+  const { session = null } = Route.useRouteContext()
   useEffect(() => installClientErrorReporting(), [])
 
   return (
@@ -52,7 +60,7 @@ function RootDocument({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        {children}
+        <SessionProvider initialSession={session}>{children}</SessionProvider>
         <Scripts />
       </body>
     </html>

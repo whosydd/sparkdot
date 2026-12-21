@@ -1,14 +1,10 @@
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Link, useRouteContext } from '@tanstack/react-router'
 import { authClient } from './client'
-
-function useSessionUser() {
-  const { session } = useRouteContext({ from: '__root__' })
-  return session?.user ?? null
-}
+import { useSession } from './session'
 
 export function AccountNav() {
-  const user = useSessionUser()
+  const { user } = useSession()
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState<string | null>(null)
 
