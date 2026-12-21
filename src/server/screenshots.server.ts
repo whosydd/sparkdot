@@ -1,4 +1,4 @@
-type StoredScreenshot = {
+export type StoredScreenshot = {
   body: BodyInit
   httpEtag?: string
   etag?: string

@@ -1,14 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { serveScreenshot } from '../src/server/screenshots.server'
+import { serveScreenshot, type StoredScreenshot } from '../src/server/screenshots.server'
 
-type FakeStoredScreenshot = {
-  body: BodyInit
-  httpEtag?: string
-  etag?: string
-  size?: number
-}
-
-function createFakeBucket(objects: Record<string, FakeStoredScreenshot>) {
+function createFakeBucket(objects: Record<string, StoredScreenshot>) {
   const requestedKeys: string[] = []
   return {
     requestedKeys,
@@ -38,6 +31,7 @@ test('serves a stored screenshot with cache headers and ETag', async () => {
   expect(response.headers.get('content-type')).toBe('image/jpeg')
   expect(response.headers.get('cache-control')).toBe('public, max-age=86400, stale-while-revalidate=604800')
   expect(response.headers.get('etag')).toBe('"screenshot-etag-1"')
+  expect(response.headers.get('content-length')).toBe(String(jpeg.byteLength))
   expect(new Uint8Array(await response.arrayBuffer())).toEqual(jpeg)
 })
 
