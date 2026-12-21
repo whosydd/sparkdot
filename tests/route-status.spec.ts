@@ -60,7 +60,6 @@ test('shows the shared Chinese error boundary when a child route fails to load',
   let serverFnRequests = 0
   await page.route('**/_serverFn/**', (route) => {
     serverFnRequests += 1
-    if (serverFnRequests === 1) return route.continue()
     return route.fulfill({ status: 500, contentType: 'text/plain', body: 'Server failure' })
   })
 
@@ -72,5 +71,5 @@ test('shows the shared Chinese error boundary when a child route fails to load',
   await expect(errorPanel.getByRole('heading', { name: '页面暂时无法加载' })).toBeVisible()
   await expect(errorPanel.getByRole('button', { name: '刷新重试' })).toBeVisible()
   await expect(errorPanel.getByRole('link', { name: '返回资源库' })).toBeVisible()
-  expect(serverFnRequests).toBeGreaterThanOrEqual(2)
+  expect(serverFnRequests).toBeGreaterThanOrEqual(1)
 })

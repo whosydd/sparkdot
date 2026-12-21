@@ -1,14 +1,12 @@
 import { useState } from 'react'
-import { Link, useRouteContext } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { authClient } from './client'
-
-function useSessionUser() {
-  const { session } = useRouteContext({ from: '__root__' })
-  return session?.user ?? null
-}
+import { useSession } from './session'
 
 export function AccountNav() {
-  const user = useSessionUser()
+  const { session, updateSession } = useSession()
+  const navigate = useNavigate()
+  const user = session?.user ?? null
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState<string | null>(null)
 
@@ -23,7 +21,8 @@ export function AccountNav() {
         setSigningOut(false)
         return
       }
-      window.location.assign('/')
+      updateSession(null)
+      await navigate({ to: '/' })
     } catch {
       setSignOutError('退出失败，请重试。')
       setSigningOut(false)

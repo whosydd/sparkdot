@@ -6,13 +6,20 @@ import featuredCarouselCss from '../featured-carousel.css?url'
 import mobileCatalogCss from '../mobile-catalog.css?url'
 import mobilePreviewCss from '../mobile-preview.css?url'
 import authCss from '../auth.css?url'
+import { readCachedSession, SessionProvider, writeCachedSession } from '../auth/session'
 import { installClientErrorReporting } from '../client-errors'
 import { NotFoundPage, RouteErrorPage } from '../route-status'
 import { getSession } from '../server/auth.functions'
 import { HOME_DESCRIPTION, HOME_TITLE } from '../site-meta'
 
 export const Route = createRootRoute({
-  beforeLoad: async () => ({ session: await getSession() }),
+  beforeLoad: async () => {
+    const cached = readCachedSession()
+    if (cached.hit) return { session: cached.session }
+    const session = await getSession()
+    writeCachedSession(session)
+    return { session }
+  },
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -44,6 +51,7 @@ export const Route = createRootRoute({
 })
 
 function RootDocument({ children }: { children: ReactNode }) {
+  const { session = null } = Route.useRouteContext()
   useEffect(() => installClientErrorReporting(), [])
 
   return (
@@ -52,7 +60,7 @@ function RootDocument({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        {children}
+        <SessionProvider initialSession={session}>{children}</SessionProvider>
         <Scripts />
       </body>
     </html>

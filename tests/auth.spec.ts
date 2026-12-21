@@ -221,6 +221,28 @@ test('maintainer can initialize a Reviewer account repeatedly and the Reviewer c
   await expect(page.getByRole('banner').getByRole('link', { name: '审核队列' })).toBeVisible()
 })
 
+test('updates the header from shared session state on sign out without reloading the page', async ({ page }) => {
+  await page.goto('/register', { waitUntil: 'networkidle' })
+  await expect(page.getByRole('heading', { name: '注册' })).toBeVisible()
+  await page.getByLabel('邮箱').fill('session-update@example.com')
+  await page.getByLabel('密码').fill('sparkdot-pass-123')
+  await page.getByRole('button', { name: '注册' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByRole('banner')).toContainText('session-update@example.com')
+
+  await page.evaluate(() => {
+    ;(window as Window & { __sparkdotSessionMarker?: string }).__sparkdotSessionMarker = 'kept'
+  })
+  await page.getByRole('button', { name: '退出登录' }).click()
+
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('banner').getByRole('link', { name: '登录' })).toBeVisible()
+  expect(
+    await page.evaluate(() => (window as Window & { __sparkdotSessionMarker?: string }).__sparkdotSessionMarker),
+  ).toBe('kept')
+})
+
 test('shows feedback when sign out fails and allows retrying', async ({ page }) => {
   await page.goto('/register', { waitUntil: 'networkidle' })
   await expect(page.getByRole('heading', { name: '注册' })).toBeVisible()
