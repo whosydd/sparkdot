@@ -13,7 +13,7 @@ test('shows mobile categories in one scrollable row and applies tags from a bott
   })
   const page = await context.newPage()
 
-  await page.route('https://image.thum.io/**', (route) => route.abort())
+  await page.route('**/api/screenshots/**', (route) => route.abort())
   await page.goto('/#directory', { waitUntil: 'networkidle' })
 
   const categoryGroup = page.getByRole('group', { name: '按用途筛选站点' })
@@ -96,7 +96,7 @@ test('keeps mobile category choices available while browsing deep in the catalog
   })
   const page = await context.newPage()
 
-  await page.route('https://image.thum.io/**', (route) => route.abort())
+  await page.route('**/api/screenshots/**', (route) => route.abort())
   await page.goto('/#directory', { waitUntil: 'networkidle' })
 
   const categoryGroup = page.getByRole('group', { name: '按用途筛选站点' })
@@ -130,7 +130,7 @@ test('keeps mobile filters reachable and preserves catalog behavior at phone, ta
   })
   const page = await context.newPage()
 
-  await page.route('https://image.thum.io/**', (route) => route.abort())
+  await page.route('**/api/screenshots/**', (route) => route.abort())
   await page.goto('/#directory', { waitUntil: 'networkidle' })
 
   const categoryGroup = page.getByRole('group', { name: '按用途筛选站点' })

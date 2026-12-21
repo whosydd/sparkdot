@@ -101,7 +101,7 @@ export function FeaturedCarousel({ sites, onPreview }: { sites: Site[]; onPrevie
         aria-label={`第 ${activeIndex + 1} 项：${activeResource.site.name}`}
         aria-live="polite"
       >
-        <SitePreview site={activeResource.site} onPreview={() => onPreview(activeResource.site)} />
+        <SitePreview priority site={activeResource.site} onPreview={() => onPreview(activeResource.site)} />
         <div className="featured-copy">
           <span className={`featured-category tone-${categoryTone}`}>{activeResource.site.category}</span>
           <h3>{activeResource.site.name}</h3>

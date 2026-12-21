@@ -272,7 +272,7 @@ components:
 
 ## SparkDot adaptation
 
-This source analysis describes Figma's marketing pages. SparkDot adapts its visual vocabulary to a resource-catalog workspace: white application chrome, a light neutral canvas, hairline separators, compact utility labels, pill-shaped actions, and pastel category accents. Resource cards place a screenshot of the original website above the site's description, use case, and tags. Screenshots load lazily from Thum.io and fall back to the category illustration when unavailable. Use `src/figma-tokens.css` for the palette and spacing tokens. Keep the workspace dense enough for browsing, with the category panel beside the resource canvas; use restrained gray labels and subtle card elevation where they improve readability.
+This source analysis describes Figma's marketing pages. SparkDot adapts its visual vocabulary to a resource-catalog workspace: white application chrome, a light neutral canvas, hairline separators, compact utility labels, pill-shaped actions, and pastel category accents. Resource cards place a screenshot of the original website above the site's description, use case, and tags. Screenshots load from the site's same-origin screenshot route and fall back to the category illustration when unavailable. Use `src/figma-tokens.css` for the palette and spacing tokens. Keep the workspace dense enough for browsing, with the category panel beside the resource canvas; use restrained gray labels and subtle card elevation where they improve readability.
 
 ## Overview
 

@@ -5,9 +5,27 @@ const baseSecurityHeaders = {
   'X-Frame-Options': 'DENY',
 } as const
 
-// The full Content-Security-Policy is intentionally left to #73, after the same-origin screenshot route exists.
+// Inline scripts and styles are required by TanStack Start's SSR stream scripts and React's inline style attributes.
+// Vite's dev HMR client also needs same-origin WebSockets; production keeps connect-src to 'self'.
+function buildContentSecurityPolicy(isProduction: boolean): string {
+  const connectSources = isProduction ? "'self'" : "'self' ws: wss:"
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    'frame-src https:',
+    "frame-ancestors 'none'",
+    `connect-src ${connectSources}`,
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join('; ')
+}
+
 export function withSecurityHeaders(response: Response, request: Request, isProduction: boolean): Response {
   const headers = new Headers(response.headers)
+  headers.set('Content-Security-Policy', buildContentSecurityPolicy(isProduction))
   for (const [name, value] of Object.entries(baseSecurityHeaders)) {
     headers.set(name, value)
   }

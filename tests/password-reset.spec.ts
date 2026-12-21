@@ -38,7 +38,7 @@ async function registerAccount(page: Page, email: string, password: string) {
 
 test.beforeEach(async ({ page }) => {
   await clearAccounts()
-  await page.route('https://image.thum.io/**', (route) => route.abort())
+  await page.route('**/api/screenshots/**', (route) => route.abort())
 })
 
 test('forgot password shows the same Chinese success prompt for known and unknown emails', async ({ page }) => {
@@ -104,7 +104,7 @@ test('reset password invalidates old sessions, is single-use, and allows login w
   const resetContext = await browser.newContext({ baseURL: new URL(resetLink).origin })
   try {
     const resetPage = await resetContext.newPage()
-    await resetPage.route('https://image.thum.io/**', (route) => route.abort())
+    await resetPage.route('**/api/screenshots/**', (route) => route.abort())
     await resetPage.goto(resetLink, { waitUntil: 'networkidle' })
     await expect(resetPage.getByRole('heading', { name: '重置密码' })).toBeVisible()
     await resetPage.getByLabel('新密码').fill(newPassword)

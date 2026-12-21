@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { expectNoHorizontalOverflow } from './helpers/mobile-layout'
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://image.thum.io/**', (route) => route.abort())
+  await page.route('**/api/screenshots/**', (route) => route.abort())
   await page.goto('/', { waitUntil: 'networkidle' })
 })
 

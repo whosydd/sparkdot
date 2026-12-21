@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://image.thum.io/**', (route) =>
+  await page.route('**/api/screenshots/**', (route) =>
     route.fulfill({
       contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" />',
@@ -16,10 +16,11 @@ test('shows four curated catalog resources without autoplay', async ({ page }) =
 
   await expect(carousel).toBeVisible()
   await expect(carousel.getByRole('group', { name: '选择精选资源' }).getByRole('button')).toHaveCount(4)
-  await expect(slide.locator('img.site-screenshot')).toHaveAttribute(
-    'src',
-    'https://image.thum.io/get/width/700/crop/600/noanimate/https://ui.shadcn.com',
-  )
+  await expect(slide.locator('img.site-screenshot')).toHaveAttribute('src', '/api/screenshots/shadcn/ui-7e0a26e411')
+  await expect(slide.locator('img.site-screenshot')).toHaveAttribute('loading', 'eager')
+  await expect(slide.locator('img.site-screenshot')).toHaveAttribute('fetchpriority', 'high')
+  await expect(slide.locator('img.site-screenshot')).toHaveAttribute('width', '700')
+  await expect(slide.locator('img.site-screenshot')).toHaveAttribute('height', '600')
   await expect(slide.getByRole('heading', { name: 'shadcn/ui', exact: true })).toBeVisible()
   await expect(slide.locator('.featured-category')).toHaveCSS('background-color', 'rgb(220, 238, 177)')
   await expect(slide).toContainText('组件与区块')
@@ -38,7 +39,7 @@ test('changes featured resources with previous, next, and pagination controls', 
   await expect(secondSlide).toBeVisible()
   await expect(secondSlide.locator('img.site-screenshot')).toHaveAttribute(
     'src',
-    'https://image.thum.io/get/width/700/crop/600/noanimate/https://realtimecolors.com',
+    '/api/screenshots/realtime-colors-0c098cc28f',
   )
   await expect(secondSlide).toContainText('配色')
   await expect(secondSlide).toContainText('把色板放进真实界面，快速检查配色的气质。')
@@ -49,20 +50,14 @@ test('changes featured resources with previous, next, and pagination controls', 
   await carousel.getByRole('button', { name: '显示精选资源：Spline' }).click()
   const thirdSlide = carousel.getByRole('group', { name: '第 3 项：Spline' })
   await expect(thirdSlide).toBeVisible()
-  await expect(thirdSlide.locator('img.site-screenshot')).toHaveAttribute(
-    'src',
-    'https://image.thum.io/get/width/700/crop/600/noanimate/https://spline.design',
-  )
+  await expect(thirdSlide.locator('img.site-screenshot')).toHaveAttribute('src', '/api/screenshots/spline-cf201dfc9a')
   await expect(thirdSlide).toContainText('图标 / 插画 / 图片 / 3D')
   await expect(thirdSlide).toContainText('用可交互的 3D 场景，为页面添一点空间感。')
 
   await carousel.getByRole('button', { name: '显示精选资源：Mobbin' }).click()
   const fourthSlide = carousel.getByRole('group', { name: '第 4 项：Mobbin' })
   await expect(fourthSlide).toBeVisible()
-  await expect(fourthSlide.locator('img.site-screenshot')).toHaveAttribute(
-    'src',
-    'https://image.thum.io/get/width/700/crop/600/noanimate/https://mobbin.com',
-  )
+  await expect(fourthSlide.locator('img.site-screenshot')).toHaveAttribute('src', '/api/screenshots/mobbin-45d698f630')
   await expect(fourthSlide).toContainText('灵感画廊与对标')
   await expect(fourthSlide).toContainText('浏览真实产品界面，收集值得参考的设计细节。')
 })

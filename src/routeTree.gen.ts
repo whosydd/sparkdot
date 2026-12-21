@@ -20,6 +20,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as SubmitRouteImport } from './routes/submit'
 import { Route as ApiClientErrorsRouteImport } from './routes/api/client-errors'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiScreenshotsSplatRouteImport } from './routes/api/screenshots/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -76,6 +77,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiScreenshotsSplatRoute = ApiScreenshotsSplatRouteImport.update({
+  id: '/api/screenshots/$',
+  path: '/api/screenshots/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -89,6 +95,7 @@ export interface FileRoutesByFullPath {
   '/submit': typeof SubmitRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/screenshots/$': typeof ApiScreenshotsSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -102,6 +109,7 @@ export interface FileRoutesByTo {
   '/submit': typeof SubmitRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/screenshots/$': typeof ApiScreenshotsSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -116,6 +124,7 @@ export interface FileRoutesById {
   '/submit': typeof SubmitRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/screenshots/$': typeof ApiScreenshotsSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -131,6 +140,7 @@ export interface FileRouteTypes {
     | '/submit'
     | '/api/client-errors'
     | '/api/auth/$'
+    | '/api/screenshots/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -144,6 +154,7 @@ export interface FileRouteTypes {
     | '/submit'
     | '/api/client-errors'
     | '/api/auth/$'
+    | '/api/screenshots/$'
   id:
     | '__root__'
     | '/'
@@ -157,6 +168,7 @@ export interface FileRouteTypes {
     | '/submit'
     | '/api/client-errors'
     | '/api/auth/$'
+    | '/api/screenshots/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -171,6 +183,7 @@ export interface RootRouteChildren {
   SubmitRoute: typeof SubmitRoute
   ApiClientErrorsRoute: typeof ApiClientErrorsRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiScreenshotsSplatRoute: typeof ApiScreenshotsSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -252,6 +265,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/screenshots/$': {
+      id: '/api/screenshots/$'
+      path: '/api/screenshots/$'
+      fullPath: '/api/screenshots/$'
+      preLoaderRoute: typeof ApiScreenshotsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -267,6 +287,7 @@ const rootRouteChildren: RootRouteChildren = {
   SubmitRoute: SubmitRoute,
   ApiClientErrorsRoute: ApiClientErrorsRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiScreenshotsSplatRoute: ApiScreenshotsSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

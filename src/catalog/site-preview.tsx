@@ -4,7 +4,15 @@ import { CategoryPreviewScene } from './category-preview-scenes'
 import { EyeIcon } from './icons'
 import type { Site } from './site'
 
-export function SitePreview({ site, onPreview }: { site: Site; onPreview: () => void }) {
+export function SitePreview({
+  site,
+  onPreview,
+  priority = false,
+}: {
+  site: Site
+  onPreview: () => void
+  priority?: boolean
+}) {
   const [screenshotFailed, setScreenshotFailed] = useState(false)
   const screenshotRef = useRef<HTMLImageElement>(null)
 
@@ -15,7 +23,7 @@ export function SitePreview({ site, onPreview }: { site: Site; onPreview: () => 
 
   const variation = [...site.id].reduce((total, char) => total + char.charCodeAt(0), 0) % 3
   const scene = resolveCategoryMetadata(site.category).scene
-  const screenshotUrl = `https://image.thum.io/get/width/700/crop/600/noanimate/${site.url}`
+  const screenshotUrl = `/api/screenshots/${site.id.split('/').map(encodeURIComponent).join('/')}`
 
   return (
     <div className={`site-preview preview-${scene} variation-${variation}`}>
@@ -56,9 +64,11 @@ export function SitePreview({ site, onPreview }: { site: Site; onPreview: () => 
                 className="site-screenshot"
                 src={screenshotUrl}
                 alt=""
-                loading="lazy"
+                width={700}
+                height={600}
+                loading={priority ? 'eager' : 'lazy'}
+                fetchPriority={priority ? 'high' : undefined}
                 decoding="async"
-                referrerPolicy="no-referrer"
                 onError={() => setScreenshotFailed(true)}
               />
               <span className="screenshot-source">原站截图</span>

@@ -140,7 +140,7 @@ async function withConfiguredPublicBaseUrl<T>(baseUrl: string, run: (url: string
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://image.thum.io/**', (route) => route.abort())
+  await page.route('**/api/screenshots/**', (route) => route.abort())
 })
 
 test('gives each route its own title, description and robots policy', async ({ page }) => {
