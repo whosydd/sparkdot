@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://image.thum.io/**', (route) => route.abort())
+  await page.route('**/api/screenshots/**', (route) => route.abort())
 })
 
 test('shows a Chinese 404 page with site chrome and a Catalog return link', async ({ page }) => {

@@ -22,7 +22,7 @@ function initReviewer(email: string, password?: string) {
 
 test.beforeEach(async ({ page }) => {
   await clearAccounts()
-  await page.route('https://image.thum.io/**', (route) => route.abort())
+  await page.route('**/api/screenshots/**', (route) => route.abort())
 })
 
 test('keeps the public Catalog explore link visible in the mobile header', async ({ page }) => {

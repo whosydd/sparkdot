@@ -19,7 +19,7 @@ const sites = JSON.parse(
 ) as CatalogSite[]
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://image.thum.io/**', (route) => route.abort())
+  await page.route('**/api/screenshots/**', (route) => route.abort())
   await page.goto('/', { waitUntil: 'networkidle' })
 })
 
@@ -159,10 +159,43 @@ test('keeps the TSDO Site link and original-site preview on HTTPS', async ({ pag
   await expect(dialog.getByRole('link', { name: '新标签打开' })).toHaveAttribute('href', 'https://www.tsdo.jp')
 })
 
+test('loads screenshots only from the same-origin screenshot route', async ({ page }) => {
+  await page.unroute('**/api/screenshots/**')
+  const requestedUrls: string[] = []
+  page.on('request', (request) => requestedUrls.push(request.url()))
+  await page.route('**/api/screenshots/**', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" />',
+    }),
+  )
+  await page.reload({ waitUntil: 'networkidle' })
+
+  const carouselScreenshot = page.getByRole('region', { name: '精选资源轮播' }).locator('img.site-screenshot')
+  await expect(carouselScreenshot).toHaveAttribute('src', '/api/screenshots/shadcn/ui-7e0a26e411')
+  await expect(carouselScreenshot).toHaveAttribute('loading', 'eager')
+  await expect(carouselScreenshot).toHaveAttribute('fetchpriority', 'high')
+  await expect(carouselScreenshot).toHaveAttribute('width', '700')
+  await expect(carouselScreenshot).toHaveAttribute('height', '600')
+
+  const firstCardScreenshot = page.getByRole('article').first().locator('img.site-screenshot')
+  await expect(firstCardScreenshot).toHaveAttribute('src', '/api/screenshots/shadcn/ui-7e0a26e411')
+  await expect(firstCardScreenshot).toHaveAttribute('loading', 'lazy')
+  await expect(firstCardScreenshot).toHaveAttribute('width', '700')
+  await expect(firstCardScreenshot).toHaveAttribute('height', '600')
+  expect(await firstCardScreenshot.getAttribute('fetchpriority')).not.toBe('high')
+
+  const screenshotRequestPaths = requestedUrls
+    .map((url) => new URL(url))
+    .filter((url) => url.pathname.startsWith('/api/screenshots/'))
+  expect(screenshotRequestPaths.length).toBeGreaterThan(0)
+  expect(requestedUrls.filter((url) => url.includes('thum.io'))).toEqual([])
+})
+
 test('loads original-site screenshots lazily as cards approach the viewport', async ({ page }) => {
-  await page.unroute('https://image.thum.io/**')
+  await page.unroute('**/api/screenshots/**')
   let screenshotRequests = 0
-  await page.route('https://image.thum.io/**', async (route) => {
+  await page.route('**/api/screenshots/**', async (route) => {
     screenshotRequests += 1
     await route.fulfill({
       contentType: 'image/svg+xml',
@@ -173,10 +206,10 @@ test('loads original-site screenshots lazily as cards approach the viewport', as
   await page.reload({ waitUntil: 'domcontentloaded' })
 
   const firstScreenshot = page.getByRole('article').first().locator('img.site-screenshot')
-  await expect(firstScreenshot).toHaveAttribute(
-    'src',
-    'https://image.thum.io/get/width/700/crop/600/noanimate/https://ui.shadcn.com',
-  )
+  await expect(firstScreenshot).toHaveAttribute('src', '/api/screenshots/shadcn/ui-7e0a26e411')
+  await expect(firstScreenshot).toHaveAttribute('loading', 'lazy')
+  await expect(firstScreenshot).toHaveAttribute('width', '700')
+  await expect(firstScreenshot).toHaveAttribute('height', '600')
   await expect.poll(() => firstScreenshot.evaluate((element) => (element as HTMLImageElement).complete)).toBe(true)
   await expect.poll(() => firstScreenshot.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(1)
   const requestsBeforeScrolling = screenshotRequests
@@ -190,7 +223,11 @@ test('loads original-site screenshots lazily as cards approach the viewport', as
   expect(screenshotRequests).toBeGreaterThan(requestsBeforeScrolling)
 })
 
-test('shows the category illustration when a site screenshot fails', async ({ page }) => {
+test('shows the category illustration when a site screenshot returns 404', async ({ page }) => {
+  await page.unroute('**/api/screenshots/**')
+  await page.route('**/api/screenshots/**', (route) => route.fulfill({ status: 404 }))
+  await page.reload({ waitUntil: 'networkidle' })
+
   const shadcn = page.getByRole('article').filter({
     has: page.getByRole('heading', { name: 'shadcn/ui', exact: true }),
   })

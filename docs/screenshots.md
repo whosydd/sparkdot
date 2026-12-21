@@ -3,9 +3,10 @@
 SparkDot's offline screenshot generator uses the Playwright Chromium already
 used by the test suite. Each screenshot is a 700×600 JPEG of the Site URL. The
 script uploads screenshots only to Cloudflare R2 through its S3-compatible API;
-`--output-dir` provides a local no-upload mode for development and tests. Until
-the Worker screenshot route is deployed with the `SCREENSHOT_BUCKET` binding,
-Site previews keep their existing behavior.
+`--output-dir` provides a local no-upload mode for development and tests. The
+Worker serves stored screenshots from `/api/screenshots/:siteId`; when the
+`SCREENSHOT_BUCKET` binding is missing or an object is absent, the route returns
+404 and Site previews fall back to their Category illustration.
 
 ## Run the screenshot script
 
@@ -91,10 +92,10 @@ any Site fails or storage is not configured. In `--missing` mode, Sites with an
 existing stored object (checked with an R2 `HEAD` request or a local file check)
 are counted as skipped and left untouched.
 
-Once the Worker screenshot route is deployed, it serves stored screenshots from
-`SCREENSHOT_BUCKET` and returns 404 when storage is missing; the Site preview
-then falls back to its Category illustration, so an upload outage does not break
-the Catalog page.
+The Worker screenshot route serves stored screenshots from
+`SCREENSHOT_BUCKET` and returns 404 when storage is missing or an object is
+absent; the Site preview then falls back to its Category illustration, so an
+upload outage does not break the Catalog page.
 
 ## Manual R2 setup
 

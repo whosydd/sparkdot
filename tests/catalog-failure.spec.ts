@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { resetIsolatedLocalD1, runLocalD1Sql } from './helpers/local-d1'
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://image.thum.io/**', (route) => route.abort())
+  await page.route('**/api/screenshots/**', (route) => route.abort())
 })
 
 test('shows a clear failure state when the Catalog source is unavailable and recovers on refresh', async ({ page }) => {

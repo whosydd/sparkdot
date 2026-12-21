@@ -377,7 +377,7 @@ test('lists both Sites when normalized URLs conflict', () => {
 })
 
 test('serves the Catalog and search results from the isolated local D1', async ({ page }) => {
-  await page.route('https://image.thum.io/**', (route) => route.abort())
+  await page.route('**/api/screenshots/**', (route) => route.abort())
   const targetIndex = sites.findIndex((site) => site.name === 'RealFaviconGenerator')
   const target = sites[targetIndex]
   if (!target) throw new Error('RealFaviconGenerator is missing from the catalog fixture')
