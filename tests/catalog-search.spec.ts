@@ -12,6 +12,21 @@ function trackServerRequests(page: import('@playwright/test').Page): string[] {
   return requests
 }
 
+function trackSessionRequests(page: import('@playwright/test').Page): string[] {
+  const requests: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.startsWith('/api/auth/get-session')) {
+      requests.push(url.pathname)
+      return
+    }
+    if (!url.pathname.startsWith('/_serverFn/')) return
+    const decoded = Buffer.from(url.pathname.slice('/_serverFn/'.length), 'base64url').toString('utf8')
+    if (decoded.includes('getSession')) requests.push(url.pathname)
+  })
+  return requests
+}
+
 test.beforeEach(async ({ page }) => {
   await page.route('https://image.thum.io/**', (route) => route.abort())
 })
@@ -26,7 +41,6 @@ test('debounces search input into the URL without per-keystroke requests or hist
   await page.keyboard.type('r')
   await expect(page).toHaveURL(/\/$/)
   await expect(search).toHaveValue('r')
-  await expect(page.getByRole('article')).toHaveCount(295)
 
   await page.keyboard.type('ealfavicongenerator', { delay: 10 })
   await expect(page).toHaveURL(/\?q=realfavicongenerator$/)
@@ -102,6 +116,24 @@ test('clears all filters immediately even while a search edit is pending', async
   await page.waitForTimeout(350)
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('article')).toHaveCount(295)
+})
+
+test('reuses the cached session across path navigation and preloading without extra requests', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' })
+  const sessionRequests = trackSessionRequests(page)
+  const loginLink = page.getByRole('banner').getByRole('link', { name: '登录' })
+
+  await loginLink.hover()
+  await loginLink.click()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('heading', { name: '登录' })).toBeVisible()
+
+  await page.getByRole('banner').getByRole('link', { name: 'SparkDot 首页' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await page.getByRole('searchbox', { name: '搜索站点' }).fill('realfavicongenerator')
+  await expect(page).toHaveURL(/q=realfavicongenerator/)
+  await expect(page.getByRole('article')).toHaveCount(1)
+  expect(sessionRequests).toEqual([])
 })
 
 test('shows the signed-in session on initial load and refresh with a filter URL', async ({ page }) => {

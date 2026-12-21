@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildCategoryFacets, buildTagFacets, filterCatalogSites, type SearchState } from './filters'
 import type { Site } from './site'
 
@@ -22,31 +22,21 @@ export function useCatalogFilters(sites: Site[]) {
     [sites, query, activeCategory, activeTags],
   )
 
-  const cancelPendingSearch = () => {
+  const cancelPendingSearch = useCallback(() => {
     if (searchTimerRef.current === null) return
     clearTimeout(searchTimerRef.current)
     searchTimerRef.current = null
-  }
+  }, [])
 
   useEffect(() => {
-    if (requestedQueryRef.current === query) {
-      requestedQueryRef.current = null
-      return
-    }
+    const isOwnNavigation = requestedQueryRef.current === query
     requestedQueryRef.current = null
-    if (searchTimerRef.current !== null) {
-      clearTimeout(searchTimerRef.current)
-      searchTimerRef.current = null
-    }
+    if (isOwnNavigation) return
+    cancelPendingSearch()
     setSearchInput(query)
-  }, [query])
+  }, [query, cancelPendingSearch])
 
-  useEffect(
-    () => () => {
-      if (searchTimerRef.current !== null) clearTimeout(searchTimerRef.current)
-    },
-    [],
-  )
+  useEffect(() => cancelPendingSearch, [cancelPendingSearch])
 
   const updateSearch = (updates: Partial<SearchState>, replace = false) => {
     void navigate({
