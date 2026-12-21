@@ -32,7 +32,9 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('debounces search input into the URL without per-keystroke requests or history entries', async ({ page }) => {
+  await page.clock.install()
   await page.goto('/', { waitUntil: 'networkidle' })
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
   const serverRequests = trackServerRequests(page)
   const historyLength = await page.evaluate(() => window.history.length)
   const search = page.getByRole('searchbox', { name: '搜索站点' })
@@ -41,8 +43,14 @@ test('debounces search input into the URL without per-keystroke requests or hist
   await page.keyboard.type('r')
   await expect(page).toHaveURL(/\/$/)
   await expect(search).toHaveValue('r')
+  await page.clock.runFor(199)
+  await expect(page).toHaveURL(/\/$/)
+  await page.clock.runFor(1)
+  await expect(page).toHaveURL(/\?q=r$/)
 
   await page.keyboard.type('ealfavicongenerator', { delay: 10 })
+  await expect(page).toHaveURL(/\?q=r$/)
+  await page.clock.runFor(200)
   await expect(page).toHaveURL(/\?q=realfavicongenerator$/)
   await expect(page.getByRole('heading', { name: 'RealFaviconGenerator', exact: true })).toBeVisible()
   await expect(page.getByRole('article')).toHaveCount(1)
